@@ -1,10 +1,29 @@
-"""The whole `write` command, with only the API and Docker replaced."""
+"""The `write` command, with only the API and the sandbox replaced."""
 
 import pytest
-from test_drafter import GOOD_DRAFT, FakeApi
+from test_model import FakeApi
 
 from testwarden import cli, sandbox
+from testwarden.agent import Outcome, SetAside
+from testwarden.errors import TestwardenError
+from testwarden.model import TestCase
 from testwarden.sandbox import Coverage, RunResult, TestOutcome
+
+KEPT = "def test_add():\n    assert add(1, 1) == 2\n"
+BUG = SetAside(
+    "test_sub",
+    "possible_bug",
+    "It adds.",
+    "def test_sub(): ...\n",
+    "Subtracts.",
+    "E   assert 3 == 1",
+)
+
+
+def outcome(*set_aside, kept=True):
+    cases = {"test_add": TestCase(name="test_add", basis="docstring", evidence="Adds.")}
+    run = RunResult([TestOutcome("test_add", "passed")], Coverage(4, 4, 0, 0), "")
+    return Outcome(KEPT if kept else "", cases if kept else {}, list(set_aside), run)
 
 
 @pytest.fixture
@@ -16,14 +35,13 @@ def run(make_project, monkeypatch):
     imported = RunResult([TestOutcome("test_import", "passed")], Coverage(1, 4, 0, 0), "")
     monkeypatch.setattr(sandbox, "measure_import", lambda *_: imported)
 
-    def go(status, *options, answers=()):
-        result = RunResult(
-            [TestOutcome("test_add", status, "assert 1 == 2")],
-            Coverage(4, 4, 0, 0),
-            "",
-            exit_code=int(status != "passed"),
-        )
-        monkeypatch.setattr(sandbox, "run_tests", lambda *_: result)
+    def go(result, *options, answers=()):
+        def write_tests(*_, **__):
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        monkeypatch.setattr(cli, "write_tests", write_tests)
         replies = iter(answers)
         monkeypatch.setattr("builtins.input", lambda _: next(replies))
         return cli.main(["write", str(root / "cart.py"), *options]), root
@@ -31,35 +49,48 @@ def run(make_project, monkeypatch):
     return go
 
 
-def test_passing_tests_are_saved(run, capsys):
-    code, root = run("passed", "--yes")
+def test_kept_tests_are_saved(run, capsys):
+    code, root = run(outcome(), "--yes")
     assert code == 0
-    assert (root / "tests/test_cart.py").read_text() == GOOD_DRAFT["code"]
+    assert (root / "tests/test_cart.py").read_text() == KEPT
     assert "+75.0 points" in capsys.readouterr().out
 
 
-def test_failing_tests_are_reported_and_kept_as_a_draft(run, capsys):
-    code, root = run("failed", "--yes")
+def test_a_possible_bug_is_shown_first_and_changes_the_exit_code(run, capsys):
+    code, root = run(outcome(BUG), "--yes")
     assert code == 1
-    assert not (root / "tests/test_cart.py").exists()
-    assert [p.read_text() for p in root.glob(".testwarden/runs/*/test_draft.py")] == [
-        GOOD_DRAFT["code"]
+    assert (root / "tests/test_cart.py").read_text() == KEPT
+    assert [p.read_text() for p in root.glob(".testwarden/runs/*/possible_bug/test_sub.py")] == [
+        BUG.code
     ]
     output = capsys.readouterr().out
-    assert "failed: test_add" in output
-    assert "or your code is" in output
+    assert output.index("POSSIBLE BUGS") < output.index("Kept:")
+    assert "Your files say: Subtracts." in output
+    assert "assert 3 == 1" in output
+
+
+def test_nothing_is_saved_when_nothing_is_kept(run):
+    code, root = run(outcome(kept=False), "--yes")
+    assert code == 1
+    assert not (root / "tests").exists()
 
 
 def test_nothing_happens_without_consent(run):
-    code, root = run("passed", answers=["n"])
+    code, root = run(outcome(), answers=["n"])
     assert code == 1
     assert not (root / ".testwarden").exists()
 
 
 def test_user_can_decline_the_file_after_seeing_it(run):
-    code, root = run("passed", answers=["y", "y", "n"])
-    assert code == 0
+    _, root = run(outcome(), answers=["y", "n"])
     assert not (root / "tests").exists()
+
+
+def test_a_failed_run_still_says_what_it_spent(run, capsys):
+    code, root = run(TestwardenError("It broke."), "--yes")
+    assert code == 2
+    assert "Spent $0.0000" in capsys.readouterr().err
+    assert list(root.glob(".testwarden/runs/*/run.json"))
 
 
 def test_missing_credentials_are_explained(make_project, monkeypatch, capsys, tmp_path):

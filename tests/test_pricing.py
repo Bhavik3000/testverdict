@@ -16,8 +16,8 @@ def test_haiku_costs_more_for_long_prompts():
 
 def test_affordable_output_stays_within_budget():
     tokens = affordable_output_tokens("claude-sonnet-5-6", 10_000, budget=0.10)
-    assert tokens == 8_000
-    assert cost("claude-sonnet-5-6", Usage(10_000, tokens)) <= 0.10
+    assert tokens == 7_500
+    assert cost("claude-sonnet-5-6", Usage(0, tokens, 10_000)) <= 0.10
 
 
 def test_nothing_is_affordable_when_the_prompt_uses_the_budget():

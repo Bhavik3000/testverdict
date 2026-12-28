@@ -16,16 +16,29 @@ import sys
 import tempfile
 import uuid
 import xml.etree.ElementTree as ElementTree
-from collections import Counter
+from collections import Counter, defaultdict
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
 from testwarden.errors import TestwardenError
+from testwarden.mutants import Mutant
 from testwarden.project import Target, install_commands, snapshot_files
 
 WORK = "/work"
 OUT = "/out"
+TOOLS = "/testwarden"
+IN_SANDBOX = Path(__file__).parent / "in_sandbox"
+# Used instead of the project's own settings, which would change what is measured.
+COVERAGE_SETTINGS = """\
+[run]
+branch = true
+dynamic_context = test_function
+[json]
+show_contexts = true
+"""
 SANDBOX_USER = "10001:10001"
 BUILD_TIMEOUT = 900
 # Extra `docker build` arguments, for machines behind a proxy or a private package index.
@@ -41,6 +54,12 @@ class TestOutcome:
     name: str
     status: Status
     message: str = ""
+    traceback: str = ""
+
+    @property
+    def test(self) -> str:
+        """The test function: the name without any parameters."""
+        return self.name.split("[")[0]
 
 
 @dataclass(frozen=True)
@@ -49,6 +68,7 @@ class Coverage:
     total_lines: int
     covered_branches: int
     total_branches: int
+    lines_by_test: Mapping[str, frozenset[int]] = field(default_factory=dict)
 
     @property
     def percent(self) -> float:
@@ -169,28 +189,126 @@ def measure_import(target: Target, image: str, limits: Limits = Limits()) -> Run
 
 def run_tests(target: Target, image: str, code: str, limits: Limits = Limits()) -> RunResult:  # noqa: B008
     """Run one test file in a fresh container and measure coverage of the target module."""
-    name = f"testwarden-{uuid.uuid4().hex[:12]}"
-    # The file goes where it would be saved, so the project's conftest.py files apply.
-    test_path = f"{WORK}/{target.suggested_test_path.as_posix()}"
-    module = f"{WORK}/{target.module_path.as_posix()}"
-    # The project's own pytest options and coverage settings would change what is measured.
     script = (
-        f"python -m coverage run --rcfile=/dev/null --branch --include={shlex.quote(module)} "
-        f"-m pytest {shlex.quote(test_path)} -o addopts= -p no:cacheprovider "
+        f"python -m coverage run --rcfile={TOOLS}/coveragerc "
+        f"--include={shlex.quote(_module(target))} "
+        f"-m pytest {shlex.quote(_test_path(target))} -o addopts= -p no:cacheprovider "
         f"--tb=short -q --junitxml={OUT}/junit.xml\n"
         "status=$?\n"
-        f"python -m coverage json --rcfile=/dev/null -q -o {OUT}/coverage.json\n"
+        f"python -m coverage json --rcfile={TOOLS}/coveragerc -q -o {OUT}/coverage.json\n"
         "exit $status\n"
     )
+    with _container(target, image, code, script, limits) as done:
+        return RunResult(
+            outcomes=_read_outcomes(done.out / "junit.xml"),
+            coverage=_read_coverage(done.out / "coverage.json", _module(target)),
+            output=done.output,
+            timed_out=done.timed_out,
+            exit_code=done.exit_code,
+        )
 
+
+@dataclass(frozen=True)
+class UnknownName:
+    """Something a test file uses that the installed packages don't have."""
+
+    scope: str | None  # the top-level function it is in, if any
+    line: int
+    name: str
+    message: str
+
+
+def find_unknown_names(
+    target: Target,
+    image: str,
+    code: str,
+    limits: Limits = Limits(),  # noqa: B008
+) -> list[UnknownName]:
+    """Check every imported name, attribute and call against what is really installed."""
+    script = (
+        f"python {TOOLS}/testwarden_probe.py {shlex.quote(_test_path(target))} {OUT}/names.json"
+    )
+    with _container(target, image, code, script, limits) as done:
+        found = _read_json(done.out / "names.json")
+        if found is None:  # an import exited or hung; running the tests will show why
+            return []
+        return [UnknownName(**item) for item in found]
+
+
+def run_repeatedly(
+    target: Target,
+    image: str,
+    code: str,
+    *,
+    seeds: Sequence[int] = (),
+    mutants: Sequence[Mutant] = (),
+    seconds: int = 300,
+) -> list[frozenset[str] | None]:
+    """Run the tests once per seed, in a different order each time, then once per mutant.
+
+    Gives the tests that failed in each run, or None for a run that hung or crashed. The list is
+    shorter than asked for if time ran out.
+    """
+    jobs = [{"TESTWARDEN_SEED": str(seed)} for seed in seeds]
+    files = {}
+    for number, mutant in enumerate(mutants):
+        files[f"mutant-{number}.py"] = mutant.source
+        jobs.append(
+            {
+                "TESTWARDEN_MODULE": _module(target),
+                "TESTWARDEN_MUTANT": f"{TOOLS}/mutant-{number}.py",
+            }
+        )
+    files["jobs.json"] = json.dumps(jobs)
+    script = (
+        f'export PYTHONPATH="{TOOLS}:$PYTHONPATH"\n'
+        f"python {TOOLS}/testwarden_jobs.py {TOOLS}/jobs.json {shlex.quote(_test_path(target))} "
+        f"{OUT}/results.json {seconds}\n"
+    )
+    limits = Limits(seconds=seconds + 30)
+    with _container(target, image, code, script, limits, files) as done:
+        results = _read_json(done.out / "results.json")
+        return [None if item is None else frozenset(item) for item in results or []]
+
+
+@dataclass(frozen=True)
+class _Finished:
+    out: Path
+    output: str
+    exit_code: int
+    timed_out: bool
+
+
+@contextmanager
+def _container(
+    target: Target,
+    image: str,
+    code: str,
+    script: str,
+    limits: Limits,
+    files: Mapping[str, str] | None = None,
+) -> Iterator[_Finished]:
+    """Run a shell script in a fresh, locked-down container that holds one test file.
+
+    The caller reads what the script left in the output folder, which is then deleted.
+    """
+    name = f"testwarden-{uuid.uuid4().hex[:12]}"
     with tempfile.TemporaryDirectory(prefix="testwarden-") as folder:
+        Path(folder).chmod(0o755)
         test_file = Path(folder) / "test_file.py"
         test_file.write_text(code, encoding="utf-8")
-        test_file.chmod(0o644)
+        tools = Path(folder) / "tools"
+        tools.mkdir()
+        for tool in IN_SANDBOX.glob("testwarden_*.py"):
+            shutil.copyfile(tool, tools / tool.name)
+        for file_name, text in {"coveragerc": COVERAGE_SETTINGS, **(files or {})}.items():
+            (tools / file_name).write_text(text, encoding="utf-8")
+        for path in (test_file, *tools.iterdir()):
+            path.chmod(0o644)
+        tools.chmod(0o755)
         out = Path(folder) / "out"
         out.mkdir()
         out.chmod(0o777)  # the container's user is not the host's user
-        Path(folder).chmod(0o755)
 
         command = [
             "docker", "run", "--rm", "--name", name,
@@ -202,7 +320,8 @@ def run_tests(target: Target, image: str, code: str, limits: Limits = Limits()) 
             "--cpus", limits.cpus, "--pids-limit", str(limits.processes),
             "--ulimit", "fsize=52428800",
             "--env", f"COVERAGE_FILE={OUT}/.coverage",
-            "--mount", f"type=bind,src={test_file},dst={test_path},readonly",
+            "--mount", f"type=bind,src={test_file},dst={_test_path(target)},readonly",
+            "--mount", f"type=bind,src={tools},dst={TOOLS},readonly",
             "--mount", f"type=bind,src={out},dst={OUT}",
             image, "sh", "-c", script,
         ]  # fmt: skip
@@ -214,18 +333,30 @@ def run_tests(target: Target, image: str, code: str, limits: Limits = Limits()) 
                 timeout=limits.seconds,
                 check=False,
             )
+            finished = _Finished(
+                out, process.stdout.decode(errors="replace"), process.returncode, False
+            )
         except subprocess.TimeoutExpired as error:
             # Stopping the client does not stop the container.
             subprocess.run(["docker", "rm", "--force", name], capture_output=True, check=False)
-            text = (error.stdout or b"").decode(errors="replace")
-            return RunResult([], None, text, timed_out=True, exit_code=-1)
+            finished = _Finished(out, (error.stdout or b"").decode(errors="replace"), -1, True)
+        yield finished
 
-        return RunResult(
-            outcomes=_read_outcomes(out / "junit.xml"),
-            coverage=_read_coverage(out / "coverage.json", module),
-            output=process.stdout.decode(errors="replace"),
-            exit_code=process.returncode,
-        )
+
+def _test_path(target: Target) -> str:
+    """Where the tests would be saved, so that the project's conftest.py files apply."""
+    return f"{WORK}/{target.suggested_test_path.as_posix()}"
+
+
+def _module(target: Target) -> str:
+    return f"{WORK}/{target.module_path.as_posix()}"
+
+
+def _read_json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
 
 
 def _read_outcomes(path: Path) -> list[TestOutcome]:
@@ -246,7 +377,7 @@ def _outcome(case: ElementTree.Element) -> TestOutcome:
     for tag, status in statuses:
         found = case.find(tag)
         if found is not None:
-            return TestOutcome(name, status, found.get("message", ""))
+            return TestOutcome(name, status, found.get("message", ""), found.text or "")
     return TestOutcome(name, "passed")
 
 
@@ -254,12 +385,18 @@ def _read_coverage(path: Path, module: str) -> Coverage | None:
     try:
         files: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))["files"]
         # Names are relative to the working directory when the file is inside it.
-        summary = next(files[name] for name in files if f"{WORK}/{name}" == module)["summary"]
+        measured = next(files[name] for name in files if f"{WORK}/{name}" == module)
+        summary = measured["summary"]
+        lines_by_test = defaultdict(set)
+        for line, contexts in measured["contexts"].items():
+            for context in filter(None, contexts):  # "" is code that ran outside any test
+                lines_by_test[context.rpartition(".")[2]].add(int(line))
         return Coverage(
             covered_lines=summary["covered_lines"],
             total_lines=summary["num_statements"],
             covered_branches=summary["covered_branches"],
             total_branches=summary["num_branches"],
+            lines_by_test={test: frozenset(lines) for test, lines in lines_by_test.items()},
         )
     except (OSError, ValueError, KeyError, StopIteration):
         return None  # the module was never imported, or coverage did not finish

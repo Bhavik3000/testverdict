@@ -7,11 +7,45 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from testwarden.drafter import DraftResult, Plan
+from testwarden.agent import Outcome, SetAside
+from testwarden.model import Model
 from testwarden.sandbox import RunResult
 
 
-def summary(baseline: RunResult, result: RunResult) -> str:
+def summary(baseline: RunResult, outcome: Outcome, spent: float) -> str:
+    """The report at the end of `write`. Possible bugs come first: they matter most."""
+    groups = {
+        fate: [item for item in outcome.set_aside if item.fate == fate]
+        for fate in ("possible_bug", "undecided", "dropped")
+    }
+    lines = []
+    if groups["possible_bug"]:
+        lines.append("POSSIBLE BUGS IN YOUR CODE")
+        for item in groups["possible_bug"]:
+            lines += [f"  {item.name}", f"    Your files say: {_one_line(item.quote)}"]
+            lines += [f"    {_one_line(item.reason)}", f"    Failure: {_last_line(item.failure)}"]
+        lines.append("")
+    if groups["undecided"]:
+        lines.append("FAILED, AND NOTHING SAYS WHO IS RIGHT")
+        lines += [f"  {item.name}: {_one_line(item.reason)}" for item in groups["undecided"]]
+        lines.append("")
+    if groups["dropped"]:
+        lines.append("DROPPED")
+        lines += [f"  {item.name}: {_one_line(item.reason)}" for item in groups["dropped"]]
+        lines.append("")
+
+    recorded = sum(case.basis == "current_behaviour" for case in outcome.kept.values())
+    note = f", {recorded} of them only record what the code does now" if recorded else ""
+    lines.append(f"Kept:      {len(outcome.kept)} tests{note}")
+    if outcome.unchecked:
+        lines.append(f"           {len(outcome.unchecked)} were not checked against planted faults")
+    lines.append(_coverage_line(baseline, outcome.final_run))
+    lines.append(f"Cost:      ${spent:.4f}")
+    return "\n".join(lines)
+
+
+def run_summary(baseline: RunResult, result: RunResult) -> str:
+    """The report for `check`."""
     lines = []
     if result.timed_out:
         lines.append("Tests:     stopped, they ran past the time limit")
@@ -20,44 +54,60 @@ def summary(baseline: RunResult, result: RunResult) -> str:
     else:
         parts = [f"{count} {status}" for status, count in sorted(result.counts.items())]
         lines.append(f"Tests:     {', '.join(parts)}")
-
-    if result.coverage and baseline.coverage:
-        before, after = baseline.coverage.percent, result.coverage.percent
-        lines.append(
-            f"Coverage:  {after:.1f}% of the module's lines and branches "
-            f"({after - before:+.1f} points over importing it)"
-        )
-    else:
-        lines.append("Coverage:  not measured")
-
+    lines.append(_coverage_line(baseline, result))
     for item in result.outcomes:
         if item.status in ("failed", "error"):
-            first_line = item.message.splitlines()[0] if item.message else ""
-            lines.append(f"  {item.status}: {item.name}: {first_line}"[:200])
-    if result.counts["failed"]:
-        lines.append("A failed test can mean the test is wrong or your code is. Check it first.")
+            lines.append(f"  {item.status}: {item.name}: {_one_line(item.message)}")
     return "\n".join(lines)
 
 
-def save_trace(root: Path, planned: Plan, drafted: DraftResult, result: RunResult) -> Path:
+def save_trace(root: Path, model: Model, outcome: Outcome | None) -> Path:
     """Save everything about a run under .testwarden/, which git ignores."""
     home = root / ".testwarden"
     folder = home / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     folder.mkdir(parents=True)
     (home / ".gitignore").write_text("*\n", encoding="utf-8")
 
-    (folder / "prompt.txt").write_text(planned.prompt, encoding="utf-8")
-    (folder / "test_draft.py").write_text(drafted.draft.code, encoding="utf-8")
-    (folder / "pytest-output.txt").write_text(result.output, encoding="utf-8")
     record = {
-        "model": planned.model,
-        "cost_usd": drafted.cost,
-        "usage": asdict(drafted.usage),
-        "cases": [case.model_dump() for case in drafted.draft.cases],
-        "outcomes": [asdict(item) for item in result.outcomes],
-        "coverage": asdict(result.coverage) if result.coverage else None,
-        "timed_out": result.timed_out,
-        "exit_code": result.exit_code,
+        "model": model.name,
+        "cost_usd": model.spent,
+        "material": model.material,
+        "requests": model.log,
+        "kept": [case.model_dump() for case in outcome.kept.values()] if outcome else None,
+        "unchecked": sorted(outcome.unchecked) if outcome else None,
+        "set_aside": [asdict(item) for item in outcome.set_aside] if outcome else None,
     }
     (folder / "run.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    if outcome:
+        if outcome.kept:
+            (folder / "kept.py").write_text(outcome.code, encoding="utf-8")
+        for item in outcome.set_aside:
+            _save_alone(folder, item)
     return folder
+
+
+def _save_alone(folder: Path, item: SetAside) -> None:
+    place = folder / item.fate
+    place.mkdir(exist_ok=True)
+    (place / f"{item.name}.py").write_text(item.code, encoding="utf-8")
+
+
+def _coverage_line(baseline: RunResult, result: RunResult | None) -> str:
+    if not (result and result.coverage and baseline.coverage):
+        return "Coverage:  not measured"
+    before, after = baseline.coverage.percent, result.coverage.percent
+    return (
+        f"Coverage:  {after:.1f}% of the module's lines and branches "
+        f"({after - before:+.1f} points over importing it)"
+    )
+
+
+def _one_line(text: str) -> str:
+    joined = " ".join(text.split())
+    return joined if len(joined) <= 200 else joined[:197] + "..."
+
+
+def _last_line(text: str) -> str:
+    """pytest puts the error itself on the last lines that start with E."""
+    errors = [line[1:] for line in text.splitlines() if line.startswith("E ")]
+    return _one_line(errors[0] if errors else text)

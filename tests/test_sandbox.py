@@ -1,4 +1,5 @@
 import subprocess
+import uuid
 
 import pytest
 
@@ -61,7 +62,10 @@ def test_error(no_such_fixture):
         "test_error": "error",
     }
     assert not result.all_passed
-    assert result.coverage == sandbox.Coverage(3, 4, 1, 2)
+    measured = result.coverage
+    assert (measured.covered_lines, measured.total_lines) == (3, 4)
+    assert (measured.covered_branches, measured.total_branches) == (1, 2)
+    assert measured.lines_by_test["test_right"] == {3, 5}
 
 
 def test_coverage_gain_is_measured_from_the_import(cart):
@@ -104,13 +108,17 @@ def test_no_api_key():
     assert result.all_passed, result.output
 
 
-def test_endless_test_is_stopped_and_its_container_removed(cart):
+def test_endless_test_is_stopped_and_its_container_removed(cart, monkeypatch):
+    name = uuid.uuid4()  # other tests may be running containers too
+    monkeypatch.setattr(sandbox.uuid, "uuid4", lambda: name)
     code = "def test_forever():\n    while True:\n        pass\n"
     result = sandbox.run_tests(*cart, code, sandbox.Limits(seconds=8))
     assert result.timed_out
     assert not result.all_passed
     running = subprocess.run(
-        ["docker", "ps", "-q", "--filter", "name=testwarden-"], capture_output=True, text=True
+        ["docker", "ps", "-q", "--filter", f"name=testwarden-{name.hex[:12]}"],
+        capture_output=True,
+        text=True,
     )
     assert running.stdout == ""
 
