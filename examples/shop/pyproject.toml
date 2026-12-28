@@ -1,0 +1,3 @@
+# Marks this folder as a project of its own. It has nothing to install.
+[tool.pytest.ini_options]
+testpaths = ["tests"]

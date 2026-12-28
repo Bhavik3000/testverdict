@@ -82,3 +82,9 @@ def test_context_has_fixtures_and_a_test_of_another_module(make_project):
     )
     paths = [str(item.path) for item in gather_context(load_target(root / "cart.py"))]
     assert paths == ["tests/conftest.py", "tests/test_user.py"]
+
+
+def test_works_without_git(make_project, monkeypatch, tmp_path):
+    root = make_project({"cart.py": "X = 1\n"})
+    monkeypatch.setenv("PATH", str(tmp_path / "nothing"))
+    assert Path("cart.py") in snapshot_files(root)

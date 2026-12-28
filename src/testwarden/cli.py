@@ -10,6 +10,7 @@ import anthropic
 
 from testwarden import report, sandbox
 from testwarden.agent import write_tests
+from testwarden.backends import ApiBackend, Backend, PlanBackend
 from testwarden.errors import TestwardenError
 from testwarden.model import DEFAULT_MODEL, Model
 from testwarden.pricing import PRICES
@@ -44,6 +45,11 @@ def _parser() -> argparse.ArgumentParser:
         "--max-cost", type=float, default=1.00, metavar="USD", help="spending limit (default 1.00)"
     )
     write.add_argument(
+        "--use-plan",
+        action="store_true",
+        help="for your own use: ask the `claude` program you are signed in to, instead of the API",
+    )
+    write.add_argument(
         "--yes",
         action="store_true",
         help="don't ask questions; save the tests that pass every check",
@@ -67,11 +73,16 @@ def _write(args: argparse.Namespace) -> int:
     target = load_target(args.module)
     sandbox.require_docker()
     context = gather_context(target)
-    model = Model(_client(), args.model, target, context, args.max_cost)
+    backend: Backend = PlanBackend.find() if args.use_plan else ApiBackend(_client())
+    model = Model(backend, args.model, target, context, args.max_cost)
 
     sent = ", ".join([target.module_path.as_posix(), *(str(item.path) for item in context)])
-    print(f"Sends to the Anthropic API: {sent}")
-    print(f"Spends at most ${args.max_cost:.2f} with {args.model}.")
+    print(f"Sends to Anthropic: {sent}")
+    if backend.billed:
+        print(f"Spends at most ${args.max_cost:.2f} with {args.model}.")
+    else:
+        print(f"Counts toward your plan's limits, not an API bill. Model: {args.model}.")
+        print(f"Stops at about ${args.max_cost:.2f} worth of use at API list prices.")
     if not args.yes and not _confirm("Continue?"):
         return 1
 
@@ -86,12 +97,12 @@ def _write(args: argparse.Namespace) -> int:
     except TestwardenError as error:
         folder = report.save_trace(target.root, model, None)
         raise TestwardenError(
-            f"{error}\nSpent ${model.spent:.4f}. Details are in {folder.relative_to(target.root)}."
+            f"{error}\n{report.cost_line(model)}\nDetails are in {folder.relative_to(target.root)}."
         ) from error
     folder = report.save_trace(target.root, model, outcome)
 
     print()
-    print(report.summary(baseline, outcome, model.spent))
+    print(report.summary(baseline, outcome, report.cost_line(model)))
     print(f"Details:   {folder.relative_to(target.root)}")
 
     if outcome.kept:

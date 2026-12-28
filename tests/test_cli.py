@@ -89,7 +89,7 @@ def test_user_can_decline_the_file_after_seeing_it(run):
 def test_a_failed_run_still_says_what_it_spent(run, capsys):
     code, root = run(TestwardenError("It broke."), "--yes")
     assert code == 2
-    assert "Spent $0.0000" in capsys.readouterr().err
+    assert "Cost:      $0.0000" in capsys.readouterr().err
     assert list(root.glob(".testwarden/runs/*/run.json"))
 
 

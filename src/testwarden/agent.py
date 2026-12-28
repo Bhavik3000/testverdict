@@ -14,10 +14,11 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from testwarden import suite
+from testwarden.backends import OutOfBudget
 from testwarden.checks import assertion_texts, find_problems
 from testwarden.errors import TestwardenError
 from testwarden.evidence import Evidence
-from testwarden.model import BadAnswer, Fix, Model, OutOfBudget, TestCase, Trouble
+from testwarden.model import BadAnswer, Fix, Model, TestCase, Trouble
 from testwarden.mutants import all_mutants, choose
 from testwarden.project import Target
 from testwarden.sandbox import (

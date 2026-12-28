@@ -11,6 +11,7 @@ from test_model import FakeApi
 
 from testwarden import sandbox
 from testwarden.agent import Settings, write_tests
+from testwarden.backends import ApiBackend
 from testwarden.model import Model
 from testwarden.project import gather_context, load_target
 
@@ -58,7 +59,9 @@ def write(shop):
     def run(draft, cases, *answers, settings=Settings(), budget=5.0, seconds=60):  # noqa: B008
         code = "from cart import label, shipping, total\n\n\n" + "\n\n".join([GOOD, *draft])
         api = FakeApi({"code": code, "cases": [case(*c) for c in [GOOD_CASE, *cases]]}, *answers)
-        model = Model(api.client(), "claude-opus-5-6", target, gather_context(target), budget)
+        model = Model(
+            ApiBackend(api.client()), "claude-opus-5-6", target, gather_context(target), budget
+        )
         outcome = write_tests(target, image, model, sandbox.Limits(seconds=seconds), settings)
         assert api.answers == [], "the agent asked for less than expected"
         assert "test_good" in outcome.kept, "a problem in one test must not cost another"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import tomllib
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path, PurePath, PurePosixPath
 
@@ -86,14 +87,16 @@ def snapshot_files(root: Path) -> list[Path]:
     Git decides where possible, so ignored files stay out. Common secret files and links
     are always left out.
     """
-    result = subprocess.run(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        cwd=root,
-        capture_output=True,
-        check=False,
-    )
-    if result.returncode == 0:
-        names = [Path(name) for name in result.stdout.decode().split("\0") if name]
+    listed = None
+    with suppress(FileNotFoundError):  # git is not installed
+        listed = subprocess.run(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            cwd=root,
+            capture_output=True,
+            check=False,
+        )
+    if listed and listed.returncode == 0:
+        names = [Path(name) for name in listed.stdout.decode().split("\0") if name]
     else:
         names = [p.relative_to(root) for p in root.rglob("*")]
     return sorted(name for name in set(names) if _is_safe_to_copy(root, name))

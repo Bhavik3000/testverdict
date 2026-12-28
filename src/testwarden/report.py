@@ -12,7 +12,7 @@ from testwarden.model import Model
 from testwarden.sandbox import RunResult
 
 
-def summary(baseline: RunResult, outcome: Outcome, spent: float) -> str:
+def summary(baseline: RunResult, outcome: Outcome, cost: str) -> str:
     """The report at the end of `write`. Possible bugs come first: they matter most."""
     groups = {
         fate: [item for item in outcome.set_aside if item.fate == fate]
@@ -36,12 +36,19 @@ def summary(baseline: RunResult, outcome: Outcome, spent: float) -> str:
 
     recorded = sum(case.basis == "current_behaviour" for case in outcome.kept.values())
     note = f", {recorded} of them only record what the code does now" if recorded else ""
-    lines.append(f"Kept:      {len(outcome.kept)} tests{note}")
+    kept = len(outcome.kept)
+    lines.append(f"Kept:      {kept} {'test' if kept == 1 else 'tests'}{note}")
     if outcome.unchecked:
         lines.append(f"           {len(outcome.unchecked)} were not checked against planted faults")
     lines.append(_coverage_line(baseline, outcome.final_run))
-    lines.append(f"Cost:      ${spent:.4f}")
+    lines.append(cost)
     return "\n".join(lines)
+
+
+def cost_line(model: Model) -> str:
+    if model.backend.billed:
+        return f"Cost:      ${model.spent:.4f}"
+    return f"Cost:      no API bill; the same use is about ${model.spent:.4f} at API list prices"
 
 
 def run_summary(baseline: RunResult, result: RunResult) -> str:
@@ -70,7 +77,8 @@ def save_trace(root: Path, model: Model, outcome: Outcome | None) -> Path:
 
     record = {
         "model": model.name,
-        "cost_usd": model.spent,
+        "billed": model.backend.billed,
+        "list_price_usd": model.spent,
         "material": model.material,
         "requests": model.log,
         "kept": [case.model_dump() for case in outcome.kept.values()] if outcome else None,

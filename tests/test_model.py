@@ -6,8 +6,9 @@ import anthropic
 import httpx2
 import pytest
 
+from testwarden.backends import ApiBackend, OutOfBudget
 from testwarden.errors import TestwardenError
-from testwarden.model import BadAnswer, Model, OutOfBudget, Trouble
+from testwarden.model import BadAnswer, Model, Trouble
 from testwarden.project import gather_context, load_target
 
 DRAFT = {
@@ -76,7 +77,9 @@ def make_model(make_project):
     target = load_target(root / "cart.py")
 
     def make(api, budget=1.0):
-        return Model(api.client(), "claude-opus-5-6", target, gather_context(target), budget)
+        return Model(
+            ApiBackend(api.client()), "claude-opus-5-6", target, gather_context(target), budget
+        )
 
     return make
 

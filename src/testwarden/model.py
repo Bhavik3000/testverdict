@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-import anthropic
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from testwarden.backends import Backend, OutOfBudget, Request
 from testwarden.errors import TestwardenError
 from testwarden.pricing import Usage, affordable_output_tokens, cost, price_for
 from testwarden.project import ContextFile, Target
@@ -115,19 +115,18 @@ class Trouble:
     case: TestCase | None = None
 
 
-class OutOfBudget(TestwardenError):
-    """The next request might cost more than what is left."""
-
-
 class BadAnswer(TestwardenError):
     """The model stopped early or its answer can't be used."""
 
 
 @dataclass
 class Model:
-    """Talks to one model about one module, and never spends more than the budget."""
+    """Talks to one model about one module, within a budget.
 
-    client: anthropic.Anthropic
+    `spent` counts list prices, also when a plan covers the use and nothing is billed.
+    """
+
+    backend: Backend
     name: str
     target: Target
     context: list[ContextFile]
@@ -163,26 +162,13 @@ class Model:
             "Return the complete file in `code`, and one entry in `cases` for each test function."
         )
 
-    def _request(self, task: str, answer: type[BaseModel]) -> dict[str, Any]:
-        files = {
-            "type": "text",
-            "text": self.material,
-            "cache_control": {"type": "ephemeral"},  # the same in every request
-        }
-        return {
-            "model": self.name,
-            "system": SYSTEM_PROMPT,
-            "messages": [{"role": "user", "content": [files, {"type": "text", "text": task}]}],
-            "output_config": {
-                "effort": "medium",
-                "format": {"type": "json_schema", "schema": answer.model_json_schema()},
-            },
-        }
+    def _request(self, task: str, answer: type[BaseModel]) -> Request:
+        return Request(self.name, SYSTEM_PROMPT, self.material, task, answer.model_json_schema())
 
-    def _room_for(self, request: dict[str, Any]) -> int:
+    def _room_for(self, request: Request) -> int:
         """How long the answer may be, so that even the longest one fits in the budget."""
         price_for(self.name, 0)  # fail on an unknown model before any request
-        tokens = self.client.messages.count_tokens(**request).input_tokens
+        tokens = self.backend.count_tokens(request)
         left = self.budget - self.spent
         room = min(MAX_OUTPUT_TOKENS, affordable_output_tokens(self.name, tokens, left))
         if room < MIN_OUTPUT_TOKENS:
@@ -197,32 +183,22 @@ class Model:
 
     def _ask[Answer: BaseModel](self, task: str, answer: type[Answer]) -> Answer:
         request = self._request(task, answer)
-        with self.client.messages.stream(**request, max_tokens=self._room_for(request)) as stream:
-            message = stream.get_final_message()
-
-        usage = Usage(
-            input_tokens=message.usage.input_tokens,
-            output_tokens=message.usage.output_tokens,
-            cache_write_tokens=message.usage.cache_creation_input_tokens or 0,
-            cache_read_tokens=message.usage.cache_read_input_tokens or 0,
-        )
-        price = cost(self.name, usage)
-        self.spent += price
-        text = "".join(block.text for block in message.content if block.type == "text")
+        reply = self.backend.send(request, self._room_for(request))
+        self.spent += reply.list_price
         self.log.append(
             {
                 "step": answer.__name__.lower(),
                 "task": task,
-                "answer": text,
-                "stop_reason": message.stop_reason,
-                "usage": vars(usage),
-                "cost_usd": price,
+                "answer": reply.text,
+                "stop_reason": reply.stop_reason,
+                "usage": vars(reply.usage),
+                "list_price_usd": reply.list_price,
             }
         )
-        if message.stop_reason != "end_turn":
-            raise BadAnswer(f"The model stopped before finishing ({message.stop_reason}).")
+        if reply.stop_reason != "end_turn":
+            raise BadAnswer(f"The model stopped before finishing ({reply.stop_reason}).")
         try:
-            return answer.model_validate_json(text)
+            return answer.model_validate_json(reply.text)
         except ValidationError as error:
             raise BadAnswer("The model's answer did not have the expected form.") from error
 
