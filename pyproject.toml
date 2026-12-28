@@ -1,0 +1,33 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "testwarden"
+version = "0.1.0"
+description = "Writes pytest tests for your untested Python code, and flags likely bugs instead of hiding them."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["anthropic>=2.25,<3", "pydantic>=2.7"]
+
+[project.scripts]
+testwarden = "testwarden.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.14", "mypy>=1.18"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["docker: needs a running Docker daemon"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
