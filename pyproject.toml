@@ -16,7 +16,12 @@ dependencies = ["anthropic>=2.25,<3", "pydantic>=2.7"]
 testwarden = "testwarden.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=9", "ruff>=0.14", "mypy>=1.18"]
+dev = [
+    "pytest>=9",
+    "ruff>=0.14",
+    "mypy>=1.18",
+    "pytest-xdist>=3.9.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -24,6 +29,9 @@ markers = ["docker: needs a running Docker daemon"]
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.per-file-target-version]
+"src/testwarden/in_sandbox/*" = "py39"  # these run on the tested project's Python
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
