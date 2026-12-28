@@ -88,3 +88,10 @@ def test_works_without_git(make_project, monkeypatch, tmp_path):
     root = make_project({"cart.py": "X = 1\n"})
     monkeypatch.setenv("PATH", str(tmp_path / "nothing"))
     assert Path("cart.py") in snapshot_files(root)
+
+
+def test_pip_is_new_enough_before_it_installs_a_group(make_project):
+    root = make_project({"pyproject.toml": '[dependency-groups]\ntest = ["pytest"]\n'})
+    upgrade, install = install_commands(root)
+    assert "pip>=25.1" in upgrade
+    assert install == "pip install --group test"

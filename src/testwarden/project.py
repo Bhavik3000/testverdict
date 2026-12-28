@@ -127,6 +127,8 @@ def install_commands(root: Path) -> list[str]:
     groups = config.get("dependency-groups", {})
     group = next((name for name in TEST_EXTRAS if name in groups), None)
     if group:
+        # The Python images can come with an older pip that has no --group.
+        commands.append("pip install --upgrade 'pip>=25.1'")
         commands.append(f"pip install --group {group}")
     for name in ("requirements.txt", "requirements-test.txt", "requirements-dev.txt"):
         if (root / name).is_file():
