@@ -156,8 +156,15 @@ class Model:
         return self._ask(f"{REPAIR_TASK}\n{_describe(troubles)}", Repair)
 
     def _draft_task(self) -> str:
+        focus = ""
+        if self.target.focus:
+            names = ", ".join(f"`{name}`" for name in self.target.focus)
+            focus = (
+                f"Test only these functions, which changed recently: {names}. "
+                "The rest of the module is there to explain them. "
+            )
         return (
-            f"Write a pytest file for `{self.target.import_name}`. "
+            f"Write a pytest file for `{self.target.import_name}`. {focus}"
             f"It will be saved as {self.target.suggested_test_path.as_posix()}. "
             "Return the complete file in `code`, and one entry in `cases` for each test function."
         )

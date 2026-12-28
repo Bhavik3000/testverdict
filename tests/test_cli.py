@@ -1,5 +1,7 @@
 """The `write` command, with only the API and the sandbox replaced."""
 
+import subprocess
+
 import pytest
 from test_model import FakeApi
 
@@ -101,3 +103,31 @@ def test_missing_credentials_are_explained(make_project, monkeypatch, capsys, tm
     monkeypatch.setenv("HOME", str(tmp_path))
     assert cli.main(["write", str(root / "cart.py")]) == 2
     assert "ANTHROPIC_API_KEY" in capsys.readouterr().err
+
+
+def test_diff_covers_every_changed_module_within_one_limit(run, make_project, capsys, monkeypatch):
+    _, root = run(outcome(BUG), "--yes")
+    (root / "other.py").write_text("def f():\n    return 1\n")
+    (root / "third.py").write_text("def g():\n    return 1\n")
+    git = ["git", "-c", "user.name=a", "-c", "user.email=a@example.com", "-C", str(root)]
+    subprocess.run([*git, "-c", "commit.gpgsign=false", "commit", "-qm", "x", "--allow-empty"])
+    monkeypatch.chdir(root)
+    budgets = []
+
+    def write_tests(target, image, model, *_, **__):
+        budgets.append((target.focus, model.budget))
+        model.spent = 0.25
+        if target.import_name == "other":
+            raise TestwardenError("It broke.")
+        return outcome()
+
+    monkeypatch.setattr(cli, "write_tests", write_tests)
+    assert cli.main(["write", "--diff", "HEAD", "--yes"]) == 2
+    assert budgets == [(("f",), 1.0), (("g",), 0.75)]
+    assert (root / "tests/test_third.py").exists()
+    assert "It broke." in capsys.readouterr().err
+
+
+def test_write_needs_a_module_or_diff(capsys):
+    assert cli.main(["write"]) == 2
+    assert "--diff" in capsys.readouterr().err

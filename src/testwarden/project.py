@@ -25,6 +25,7 @@ class Target:
     module_path: Path  # relative to root
     import_name: str
     import_root: Path  # relative to root; the directory that must be on sys.path
+    focus: tuple[str, ...] = ()  # test only these functions, or everything if empty
 
     @property
     def source(self) -> str:

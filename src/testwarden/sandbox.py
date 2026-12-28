@@ -69,6 +69,8 @@ class Coverage:
     covered_branches: int
     total_branches: int
     lines_by_test: Mapping[str, frozenset[int]] = field(default_factory=dict)
+    run_lines: frozenset[int] = frozenset()
+    missed_lines: frozenset[int] = frozenset()
 
     @property
     def percent(self) -> float:
@@ -77,6 +79,11 @@ class Coverage:
         return (
             100 * (self.covered_lines + self.covered_branches) / total if total else 100.0
         )  # empty module
+
+    def percent_of(self, lines: frozenset[int]) -> float:
+        """How much of these lines ran."""
+        run, missed = len(self.run_lines & lines), len(self.missed_lines & lines)
+        return 100 * run / (run + missed) if run + missed else 100.0
 
 
 @dataclass(frozen=True)
@@ -398,6 +405,8 @@ def _read_coverage(path: Path, module: str) -> Coverage | None:
             covered_branches=summary["covered_branches"],
             total_branches=summary["num_branches"],
             lines_by_test={test: frozenset(lines) for test, lines in lines_by_test.items()},
+            run_lines=frozenset(measured["executed_lines"]),
+            missed_lines=frozenset(measured["missing_lines"]),
         )
     except (OSError, ValueError, KeyError, StopIteration):
         return None  # the module was never imported, or coverage did not finish

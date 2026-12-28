@@ -2,8 +2,8 @@
 
 Writes pytest tests for your untested Python code, and flags likely bugs instead of hiding them.
 
-> **Status: early.** The full loop below works in tests with hand-written model answers. It has not
-> been measured with a real model yet, and no benchmark has been run.
+> **Status: early.** In its first run with a real model, it found the bug planted in the example
+> below and kept 7 other tests. That is one run on a tiny module: no benchmark has been run yet.
 
 ## Why
 
@@ -38,12 +38,27 @@ You need Python 3.12 or later, Docker, and an Anthropic API key (or [a subscript
 ```sh
 uv tool install git+https://github.com/Bhavik3000/testwarden
 export ANTHROPIC_API_KEY=...   # or sign in with `ant auth login`
+cd path/to/your/project        # a folder you can write to
 testwarden write src/yourpackage/billing.py
 ```
 
 It tells you which files it will send and the most it can spend, and asks before doing either. The
 default limit is $1.00 per run; change it with `--max-cost`. It never edits your source code and
 never overwrites a file. The exit code is 1 if it finds a possible bug or keeps no tests.
+
+### Test only what your branch changed
+
+```sh
+testwarden write --diff main
+```
+
+This finds the functions you added or changed since your branch left `main`, including uncommitted
+work, and writes tests for those alone. Changes to comments and formatting don't count. A test that
+doesn't run any changed code is dropped, and so is one that can't catch a fault planted in it. Name
+a module as well to limit it to that file. `--max-cost` covers the whole run, however many files.
+
+Changes outside functions, such as constants and class attributes, are not tested. If those are a
+file's only changes, you are told that it was skipped.
 
 ### Try it on the example
 

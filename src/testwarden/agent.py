@@ -15,6 +15,7 @@ from typing import Literal
 
 from testwarden import suite
 from testwarden.backends import OutOfBudget
+from testwarden.changes import lines_of
 from testwarden.checks import assertion_texts, find_problems
 from testwarden.errors import TestwardenError
 from testwarden.evidence import Evidence
@@ -100,6 +101,7 @@ class _Loop:
         self.target, self.image, self.model = target, image, model
         self.limits, self.settings, self.say = limits, settings, say
         self.code = code
+        self.focus = lines_of(target.source, target.focus)
         self.evidence = Evidence(target, model.context)
         stated = {case.name: case for case in cases}
         self.cases = {name: self._checked(name, stated.get(name)) for name in suite.tests_in(code)}
@@ -292,10 +294,18 @@ class _Loop:
         if not names:
             return []
         lines_by_test = result.coverage.lines_by_test if result.coverage else {}
+        possible = all_mutants(self.target.source)
+        if self.focus and result.coverage:
+            for name in [n for n in names if not self.focus & lines_by_test.get(n, frozenset())]:
+                self._put_aside(name, "dropped", "It runs none of the changed code.")
+                names.remove(name)
+            if not names:
+                return []
+            possible = [mutant for mutant in possible if mutant.line in self.focus]
         mutants = []
         if self.settings.mutant_check:
             wanted = {name: lines_by_test.get(name, frozenset()) for name in names}
-            mutants = choose(all_mutants(self.target.source), wanted)
+            mutants = choose(possible, wanted)
         seeds = range(1, self.settings.repeats + 1)
         runs = run_repeatedly(self.target, self.image, self.code, seeds=seeds, mutants=mutants)
         repeats, faulty = runs[: len(seeds)], runs[len(seeds) :]

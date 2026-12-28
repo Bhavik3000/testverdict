@@ -5,6 +5,7 @@ an answer, not that a real model would give it.
 """
 
 import subprocess
+from dataclasses import replace
 
 import pytest
 from test_model import FakeApi
@@ -54,10 +55,12 @@ def shop(tmp_path_factory):
 
 @pytest.fixture
 def write(shop):
-    target, image = shop
+    image = shop[1]
 
-    def run(draft, cases, *answers, settings=Settings(), budget=5.0, seconds=60):  # noqa: B008
-        code = "from cart import label, shipping, total\n\n\n" + "\n\n".join([GOOD, *draft])
+    def run(draft, cases, *answers, settings=None, budget=5.0, seconds=60, focus=(), good=GOOD):
+        settings = settings or Settings()
+        target = replace(shop[0], focus=focus)
+        code = "from cart import label, shipping, total\n\n\n" + "\n\n".join([good, *draft])
         api = FakeApi({"code": code, "cases": [case(*c) for c in [GOOD_CASE, *cases]]}, *answers)
         model = Model(
             ApiBackend(api.client()), "claude-opus-5-6", target, gather_context(target), budget
@@ -209,3 +212,25 @@ def test_running_out_of_money_keeps_what_is_finished(write):
     outcome, _ = write([FINDS_BUG], [BUG_CASE], budget=0.095)
     assert fates(outcome) == {"test_discount": "undecided"}
     assert "--max-cost" in outcome.set_aside[0].reason
+
+
+def test_only_tests_of_changed_functions_are_kept(write):
+    outcome, api = write(
+        ["def test_label():\n    assert label(1) == '1 item'\n"],
+        [("test_label",)],
+        focus=("total",),
+    )
+    assert fates(outcome) == {"test_label": "dropped"}
+    assert "none of the changed code" in outcome.set_aside[0].reason
+    assert "Test only these functions, which changed recently: `total`" in task(api, 0)
+
+
+def test_a_test_must_catch_a_fault_in_the_changed_function(write):
+    """It would catch faults in `total`, but only `label` changed."""
+    weak = "def test_label():\n    label(2)\n    assert total([1]) == 1\n"
+    checks = "def test_good():\n    assert label(1) == '1 item'\n    assert total([10, 20]) == 30\n"
+    outcome, api = write(
+        [weak], [("test_label",)], fix("test_label", weak), focus=("label",), good=checks
+    )
+    assert fates(outcome) == {"test_label": "dropped"}
+    assert "still passes when the module is broken" in task(api, 1)

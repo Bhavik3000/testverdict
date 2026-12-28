@@ -11,10 +11,11 @@ import anthropic
 from testwarden import report, sandbox
 from testwarden.agent import write_tests
 from testwarden.backends import ApiBackend, Backend, PlanBackend
+from testwarden.changes import find_changes
 from testwarden.errors import TestwardenError
 from testwarden.model import DEFAULT_MODEL, Model
 from testwarden.pricing import PRICES
-from testwarden.project import gather_context, load_target
+from testwarden.project import Target, gather_context, load_target
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -39,7 +40,10 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(required=True)
 
     write = commands.add_parser("write", help="write tests for a module")
-    write.add_argument("module", type=Path, help="the Python file to test")
+    write.add_argument("module", type=Path, nargs="?", help="the Python file to test")
+    write.add_argument(
+        "--diff", metavar="BASE", help="test only functions changed since this branch left BASE"
+    )
     write.add_argument("--model", default=DEFAULT_MODEL, choices=list(PRICES))
     write.add_argument(
         "--max-cost", type=float, default=1.00, metavar="USD", help="spending limit (default 1.00)"
@@ -70,14 +74,22 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _write(args: argparse.Namespace) -> int:
-    target = load_target(args.module)
+    targets = _targets(args)
+    if not targets:
+        print("No changed functions to test.")
+        return 0
     sandbox.require_docker()
-    context = gather_context(target)
     backend: Backend = PlanBackend.find() if args.use_plan else ApiBackend(_client())
-    model = Model(backend, args.model, target, context, args.max_cost)
 
-    sent = ", ".join([target.module_path.as_posix(), *(str(item.path) for item in context)])
-    print(f"Sends to Anthropic: {sent}")
+    for target in targets:
+        if target.focus:
+            print(f"Changed in {target.module_path.as_posix()}: {', '.join(target.focus)}")
+    sent = {
+        item.as_posix(): None
+        for target in targets
+        for item in (target.module_path, *(found.path for found in gather_context(target)))
+    }
+    print(f"Sends to Anthropic: {', '.join(sent)}")
     if backend.billed:
         print(f"Spends at most ${args.max_cost:.2f} with {args.model}.")
     else:
@@ -86,6 +98,42 @@ def _write(args: argparse.Namespace) -> int:
     if not args.yes and not _confirm("Continue?"):
         return 1
 
+    if len(targets) == 1:
+        return _write_one(args, _model(args, backend, targets[0], args.max_cost))
+
+    code, spent = 0, 0.0
+    for target in targets:
+        print(f"\n=== {target.module_path.as_posix()} ===")
+        model = _model(args, backend, target, args.max_cost - spent)
+        try:
+            code = max(code, _write_one(args, model))
+        except TestwardenError as error:  # the other modules may still work
+            print(f"error: {error}", file=sys.stderr)
+            code = 2
+        spent += model.spent
+    return code
+
+
+def _targets(args: argparse.Namespace) -> list[Target]:
+    if args.diff is None:
+        if args.module is None:
+            raise TestwardenError("Name a module to test, or use --diff to test what changed.")
+        return [load_target(args.module)]
+    if args.module and not args.module.is_file():
+        raise TestwardenError(f"{args.module} is not a Python file.")
+    folder = args.module.resolve().parent if args.module else Path.cwd()
+    changes = find_changes(args.diff, folder, args.module)
+    for reason in changes.skipped:
+        print(f"Skipped {reason}")
+    return changes.targets
+
+
+def _model(args: argparse.Namespace, backend: Backend, target: Target, budget: float) -> Model:
+    return Model(backend, args.model, target, gather_context(target), budget)
+
+
+def _write_one(args: argparse.Namespace, model: Model) -> int:
+    target = model.target
     # Everything that can fail for free happens before the first paid request.
     model.check_budget()
     print("Installing the project in a sandbox...")
@@ -100,22 +148,24 @@ def _write(args: argparse.Namespace) -> int:
             f"{error}\n{report.cost_line(model)}\nDetails are in {folder.relative_to(target.root)}."
         ) from error
     folder = report.save_trace(target.root, model, outcome)
+    found_bug = any(item.fate == "possible_bug" for item in outcome.set_aside)
 
     print()
-    print(report.summary(baseline, outcome, report.cost_line(model)))
+    print(report.summary(target, baseline, outcome, report.cost_line(model)))
     print(f"Details:   {folder.relative_to(target.root)}")
+    if found_bug:
+        print(f"Bug tests: {(folder / 'possible_bug').relative_to(target.root)}")
 
     if outcome.kept:
         destination = target.suggested_test_path
         if not args.yes:
             print(f"\n{outcome.code}")
-        if args.yes or _confirm(f"Save {len(outcome.kept)} tests as {destination}?"):
+        if args.yes or _confirm(f"Save {report.tests(len(outcome.kept))} as {destination}?"):
             path = target.root / destination
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("x", encoding="utf-8") as file:  # never overwrite
                 file.write(outcome.code)
             print(f"Saved {destination}.")
-    found_bug = any(item.fate == "possible_bug" for item in outcome.set_aside)
     return 0 if outcome.kept and not found_bug else 1
 
 

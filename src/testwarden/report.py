@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import json
+import textwrap
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
 from testwarden.agent import Outcome, SetAside
+from testwarden.changes import lines_of
 from testwarden.model import Model
+from testwarden.project import Target
 from testwarden.sandbox import RunResult
 
 
-def summary(baseline: RunResult, outcome: Outcome, cost: str) -> str:
+def summary(target: Target, baseline: RunResult, outcome: Outcome, cost: str) -> str:
     """The report at the end of `write`. Possible bugs come first: they matter most."""
     groups = {
         fate: [item for item in outcome.set_aside if item.fate == fate]
@@ -23,7 +26,7 @@ def summary(baseline: RunResult, outcome: Outcome, cost: str) -> str:
         lines.append("POSSIBLE BUGS IN YOUR CODE")
         for item in groups["possible_bug"]:
             lines += [f"  {item.name}", f"    Your files say: {_one_line(item.quote)}"]
-            lines += [f"    {_one_line(item.reason)}", f"    Failure: {_last_line(item.failure)}"]
+            lines += [*_wrapped(item.reason), f"    Failure: {_last_line(item.failure)}"]
         lines.append("")
     if groups["undecided"]:
         lines.append("FAILED, AND NOTHING SAYS WHO IS RIGHT")
@@ -36,13 +39,16 @@ def summary(baseline: RunResult, outcome: Outcome, cost: str) -> str:
 
     recorded = sum(case.basis == "current_behaviour" for case in outcome.kept.values())
     note = f", {recorded} of them only record what the code does now" if recorded else ""
-    kept = len(outcome.kept)
-    lines.append(f"Kept:      {kept} {'test' if kept == 1 else 'tests'}{note}")
+    lines.append(f"Kept:      {tests(len(outcome.kept))}{note}")
     if outcome.unchecked:
         lines.append(f"           {len(outcome.unchecked)} were not checked against planted faults")
-    lines.append(_coverage_line(baseline, outcome.final_run))
+    lines.append(_coverage_line(baseline, outcome.final_run, lines_of(target.source, target.focus)))
     lines.append(cost)
     return "\n".join(lines)
+
+
+def tests(count: int) -> str:
+    return "1 test" if count == 1 else f"{count} tests"
 
 
 def cost_line(model: Model) -> str:
@@ -100,13 +106,25 @@ def _save_alone(folder: Path, item: SetAside) -> None:
     (place / f"{item.name}.py").write_text(item.code, encoding="utf-8")
 
 
-def _coverage_line(baseline: RunResult, result: RunResult | None) -> str:
+def _coverage_line(
+    baseline: RunResult, result: RunResult | None, focus: frozenset[int] = frozenset()
+) -> str:
     if not (result and result.coverage and baseline.coverage):
         return "Coverage:  not measured"
+    if focus:
+        share = result.coverage.percent_of(focus)
+        return f"Coverage:  {share:.1f}% of the lines in the changed functions"
     before, after = baseline.coverage.percent, result.coverage.percent
     return (
         f"Coverage:  {after:.1f}% of the module's lines and branches "
         f"({after - before:+.1f} points over importing it)"
+    )
+
+
+def _wrapped(text: str) -> list[str]:
+    indent = " " * 4
+    return textwrap.wrap(
+        " ".join(text.split()), 100, initial_indent=indent, subsequent_indent=indent
     )
 
 
