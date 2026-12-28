@@ -37,9 +37,10 @@ def summary(target: Target, baseline: RunResult, outcome: Outcome, cost: str) ->
         lines += [f"  {item.name}: {_one_line(item.reason)}" for item in groups["dropped"]]
         lines.append("")
 
-    recorded = sum(case.basis == "current_behaviour" for case in outcome.kept.values())
-    note = f", {recorded} of them only record what the code does now" if recorded else ""
+    recorded = outcome.recorded
+    note = ", but nothing in your files says these are right:" if recorded else ""
     lines.append(f"Kept:      {tests(len(outcome.kept))}{note}")
+    lines += [f"             {name}" for name in recorded]
     if outcome.unchecked:
         lines.append(f"           {len(outcome.unchecked)} were not checked against planted faults")
     lines.append(_coverage_line(baseline, outcome.final_run, lines_of(target.source, target.focus)))
@@ -94,7 +95,7 @@ def save_trace(root: Path, model: Model, outcome: Outcome | None) -> Path:
     (folder / "run.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     if outcome:
         if outcome.kept:
-            (folder / "kept.py").write_text(outcome.code, encoding="utf-8")
+            (folder / "kept.py").write_text(outcome.labelled_code, encoding="utf-8")
         for item in outcome.set_aside:
             _save_alone(folder, item)
     return folder

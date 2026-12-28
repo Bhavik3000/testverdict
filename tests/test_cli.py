@@ -131,3 +131,24 @@ def test_diff_covers_every_changed_module_within_one_limit(run, make_project, ca
 def test_write_needs_a_module_or_diff(capsys):
     assert cli.main(["write"]) == 2
     assert "--diff" in capsys.readouterr().err
+
+
+def test_a_stray_enter_asks_again(run):
+    code, root = run(outcome(), answers=["", "y", "", "y"])
+    assert code == 0
+    assert (root / "tests/test_cart.py").exists()
+
+
+def test_saying_no_says_that_nothing_was_sent(run, capsys):
+    run(outcome(), answers=["n"])
+    assert "Nothing was sent" in capsys.readouterr().out
+
+
+def test_tests_without_evidence_are_named_and_labelled(run, capsys):
+    unsure = outcome()
+    unsure.kept["test_add"].basis = "current_behaviour"
+    _, root = run(unsure, "--yes")
+    assert "nothing in your files says these are right:\n             test_add" in (
+        capsys.readouterr().out
+    )
+    assert (root / "tests/test_cart.py").read_text().startswith("# Records what the code does now.")

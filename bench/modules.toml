@@ -1,0 +1,45 @@
+# How modules are chosen, written down before any benchmark run:
+#
+# - from a well-known library with a permissive licence, at a pinned release
+# - one pure Python file of 80 to 400 lines, with docstrings or comments that say what it should do
+# - no need for a network, a database or a compiler
+# - the project has its own test file for it, which passes in the sandbox
+# - no module is dropped or swapped because of its results
+#
+# Prompts and settings may be changed after seeing results on the "tuning" set, and only that set.
+
+[[module]]
+name = "requests-structures"
+set = "tuning"
+repo = "https://github.com/psf/requests"
+release = "v2.34.2"
+commit = "6e83187b8feb273ed4c6cdab5efd8d54901dfab3"
+module = "src/requests/structures.py"
+own_tests = "tests/test_structures.py"
+
+[[module]]
+name = "dotenv-parser"
+set = "tuning"
+repo = "https://github.com/theskumar/python-dotenv"
+release = "v1.2.5"
+commit = "3343253353f8a1a3acef6b2563c8f9a5d3206a4c"
+module = "src/dotenv/parser.py"
+own_tests = "tests/test_parser.py"
+
+[[module]]
+name = "humanize-filesize"
+set = "tuning"
+repo = "https://github.com/python-humanize/humanize"
+release = "4.17.0"
+commit = "a95004512dde4e8f0269946bb4af754382347441"
+module = "src/humanize/filesize.py"
+own_tests = "tests/test_filesize.py"
+
+[[module]]
+name = "packaging-utils"
+set = "tuning"
+repo = "https://github.com/pypa/packaging"
+release = "26.4"
+commit = "19a13d0652ab358ac6be3f069a7fb2f1b304ac73"
+module = "src/packaging/utils.py"
+own_tests = "tests/test_utils.py"

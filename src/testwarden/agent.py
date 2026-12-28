@@ -68,6 +68,17 @@ class Outcome:
     final_run: RunResult | None  # of the kept tests, or None if there are none
     unchecked: frozenset[str] = frozenset()  # kept, but no fault was tried on their lines
 
+    @property
+    def recorded(self) -> list[str]:
+        """Kept tests with nothing to say that what they expect is right."""
+        return [name for name, case in self.kept.items() if case.basis == "current_behaviour"]
+
+    @property
+    def labelled_code(self) -> str:
+        """The final file, with a comment on each test that a person should confirm."""
+        note = "Records what the code does now. Nothing in the project says it is right."
+        return suite.label(self.code, self.recorded, note)
+
 
 def write_tests(
     target: Target,

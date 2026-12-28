@@ -96,6 +96,7 @@ def _write(args: argparse.Namespace) -> int:
         print(f"Counts toward your plan's limits, not an API bill. Model: {args.model}.")
         print(f"Stops at about ${args.max_cost:.2f} worth of use at API list prices.")
     if not args.yes and not _confirm("Continue?"):
+        print("Stopped. Nothing was sent.")
         return 1
 
     if len(targets) == 1:
@@ -159,13 +160,15 @@ def _write_one(args: argparse.Namespace, model: Model) -> int:
     if outcome.kept:
         destination = target.suggested_test_path
         if not args.yes:
-            print(f"\n{outcome.code}")
+            print(f"\n{outcome.labelled_code}")
         if args.yes or _confirm(f"Save {report.tests(len(outcome.kept))} as {destination}?"):
             path = target.root / destination
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("x", encoding="utf-8") as file:  # never overwrite
-                file.write(outcome.code)
+                file.write(outcome.labelled_code)
             print(f"Saved {destination}.")
+        else:
+            print(f"Not saved. There is a copy in {folder.relative_to(target.root)}.")
     return 0 if outcome.kept and not found_bug else 1
 
 
@@ -194,7 +197,11 @@ def _client() -> anthropic.Anthropic:
 
 
 def _confirm(question: str) -> bool:
-    try:
-        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
-    except EOFError:
-        return False
+    """Ask until the answer is clear, so that a stray Enter doesn't end the run."""
+    while True:
+        try:
+            answer = input(f"{question} Type y or n, then press Enter: ").strip().lower()
+        except EOFError:
+            return False
+        if answer in ("y", "yes", "n", "no"):
+            return answer.startswith("y")

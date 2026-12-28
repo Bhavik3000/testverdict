@@ -9,6 +9,8 @@ import pytest
 from testwarden import cli, sandbox
 from testwarden.backends import OutOfBudget, PlanBackend, Request
 from testwarden.errors import TestwardenError
+from testwarden.model import Model
+from testwarden.project import load_target
 
 REQUEST = Request("claude-sonnet-5-6", "Be brief.", "THE FILES", "THE TASK", {"type": "object"})
 ANSWER = {
@@ -126,3 +128,12 @@ def test_the_command_says_that_nothing_is_billed(program, make_project, monkeypa
     root = make_project({"cart.py": "X = 1\n"})
     assert cli.main(["write", str(root / "cart.py"), "--use-plan"]) == 1
     assert "not an API bill" in capsys.readouterr().out
+
+
+def test_a_run_cut_short_by_the_plan_is_marked(program, make_project):
+    program(FAILED | {"api_error_status": 429, "result": "Resets at 3pm."})
+    target = load_target(make_project({"cart.py": "X = 1\n"}) / "cart.py")
+    model = Model(PlanBackend.find(), "claude-sonnet-5-6", target, [], 1.0)
+    with pytest.raises(OutOfBudget):
+        model.draft()
+    assert model.cut_short

@@ -23,6 +23,10 @@ class OutOfBudget(TestwardenError):
     """The next request might cost more than what is left."""
 
 
+class PlanUsedUp(OutOfBudget):
+    """The plan's own limit was reached. Trying again later can work."""
+
+
 @dataclass(frozen=True)
 class Request:
     model: str
@@ -195,7 +199,7 @@ def _plan_reply(result: dict[str, Any]) -> Reply:
 
     message = str(result.get("result") or result.get("subtype") or "no reason given")
     if result.get("api_error_status") == 429:
-        raise OutOfBudget(f"Your plan's limit is used up for now. {message}")
+        raise PlanUsedUp(f"Your plan's limit is used up for now. {message}")
     if result.get("api_error") or result.get("api_error_status"):
         raise TestwardenError(f"`claude` stopped: {message}")
     return Reply(message, str(result.get("subtype")), usage, price)

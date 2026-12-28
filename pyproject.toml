@@ -23,8 +23,11 @@ dev = [
     "pytest-xdist>=3.9.0",
 ]
 
+bench = ["cosmic-ray>=8.10,<9"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 markers = ["docker: needs a running Docker daemon"]
 
 [tool.ruff]
@@ -38,4 +41,8 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.mypy]
 strict = true
-files = ["src"]
+files = ["src", "bench"]
+
+[[tool.mypy.overrides]]
+module = "cosmic_ray.*"
+ignore_missing_imports = true

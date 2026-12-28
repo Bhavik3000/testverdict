@@ -61,6 +61,15 @@ def only(code: str, names: Collection[str]) -> str:
     return without(code, [name for name in tests_in(code) if name not in names])
 
 
+def label(code: str, names: Collection[str], comment: str) -> str:
+    """Put a comment above some of the tests."""
+    lines = code.splitlines(keepends=True)
+    tests = tests_in(code)
+    for start in sorted((_span(tests[name])[0] for name in names), reverse=True):
+        lines.insert(start, f"# {comment}\n")
+    return "".join(lines)
+
+
 def add_imports(code: str, imports: list[str]) -> str:
     """Add import lines, after any docstring and `from __future__` lines."""
     present = {ast.unparse(node) for node in ast.parse(code).body}
