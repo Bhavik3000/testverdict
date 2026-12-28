@@ -62,7 +62,10 @@ def cost(model: str, usage: Usage) -> float:
 
 
 def affordable_output_tokens(model: str, prompt_tokens: int, budget: float) -> int:
-    """How many output tokens fit in the budget once the prompt is paid for."""
+    """How many output tokens fit in the budget once the prompt is paid for.
+
+    Assumes the whole prompt is written to the cache, the most it can cost.
+    """
     price = price_for(model, prompt_tokens)
-    left = budget - prompt_tokens * price.input / 1_000_000
+    left = budget - prompt_tokens * price.cache_write / 1_000_000
     return max(0, int(left * 1_000_000 / price.output))

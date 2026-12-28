@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 import tomllib
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePath, PurePosixPath
 
 from testwarden.errors import TestwardenError
 
@@ -133,7 +133,7 @@ def install_commands(root: Path) -> list[str]:
 @dataclass(frozen=True)
 class ContextFile:
     label: str
-    path: PurePosixPath
+    path: PurePath
     text: str
 
 

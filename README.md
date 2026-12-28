@@ -2,8 +2,8 @@
 
 Writes pytest tests for your untested Python code, and flags likely bugs instead of hiding them.
 
-> **Status: early.** It drafts tests, runs them in a sandbox and reports the result. It does not yet
-> repair failing tests or decide whether the test or your code is wrong. No benchmark has been run.
+> **Status: early.** The full loop below works in tests with hand-written model answers. It has not
+> been measured with a real model yet, and no benchmark has been run.
 
 ## Why
 
@@ -12,8 +12,24 @@ and the code was wrong, so the tool hides the bug. In
 [one study](https://arxiv.org/html/2412.14137v1), 68% of the tests one popular tool kept passed on
 buggy code and failed on the correct version.
 
-testwarden asks for the evidence behind each expected value, and never discards a failing test
-without showing it to you.
+testwarden decides whether the test or the code is wrong before it repairs anything.
+
+## How it works
+
+1. **Draft.** The model writes tests and quotes the evidence for each expected value: a docstring,
+   comment, signature or document. The quote must really be in your files. What the code does now
+   doesn't count, since that can't show that the code is right.
+2. **Read.** Every imported name, attribute and call is checked against the installed packages.
+   Tests that assert nothing, are always true, or only check a mock are sent back.
+3. **Run.** The tests run in a locked-down container.
+4. **Triage.** If a test fails and the evidence supports the test, it is reported as a possible bug
+   and left alone. If nothing says who is right, you are told that too.
+5. **Repair.** Only tests judged wrong are rewritten, at most 3 times. A rewrite can't remove
+   assertions, skip the test, or change what is expected without evidence.
+6. **Prove.** Tests must pass 5 more times in different orders, and fail when a small fault is
+   planted in the code they cover.
+
+Tests that don't make it are never dropped silently. The report lists each one with the reason.
 
 ## Use it
 
@@ -25,9 +41,9 @@ export ANTHROPIC_API_KEY=...   # or sign in with `ant auth login`
 testwarden write src/yourpackage/billing.py
 ```
 
-It tells you which files it will send and the most it can cost, and asks before doing either. The
+It tells you which files it will send and the most it can spend, and asks before doing either. The
 default limit is $1.00 per run; change it with `--max-cost`. It never edits your source code and
-never overwrites a file.
+never overwrites a file. The exit code is 1 if it finds a possible bug or keeps no tests.
 
 To run a test file you already have in the same sandbox, without an API key:
 
@@ -54,6 +70,6 @@ Behind a proxy, pass extra `docker build` arguments in `TESTWARDEN_DOCKER_BUILD_
 
 ```sh
 uv sync
-uv run pytest                  # add -m "not docker" to skip the sandbox tests
+uv run pytest -n 4             # add -m "not docker" to skip the sandbox tests
 uv run ruff check && uv run mypy
 ```

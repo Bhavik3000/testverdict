@@ -8,8 +8,10 @@ from pathlib import Path
 
 import anthropic
 
-from testwarden import drafter, report, sandbox
+from testwarden import report, sandbox
+from testwarden.agent import write_tests
 from testwarden.errors import TestwardenError
+from testwarden.model import DEFAULT_MODEL, Model
 from testwarden.pricing import PRICES
 from testwarden.project import gather_context, load_target
 
@@ -37,14 +39,14 @@ def _parser() -> argparse.ArgumentParser:
 
     write = commands.add_parser("write", help="write tests for a module")
     write.add_argument("module", type=Path, help="the Python file to test")
-    write.add_argument("--model", default=drafter.DEFAULT_MODEL, choices=list(PRICES))
+    write.add_argument("--model", default=DEFAULT_MODEL, choices=list(PRICES))
     write.add_argument(
         "--max-cost", type=float, default=1.00, metavar="USD", help="spending limit (default 1.00)"
     )
     write.add_argument(
         "--yes",
         action="store_true",
-        help="don't ask questions; save the file only if every test passes",
+        help="don't ask questions; save the tests that pass every check",
     )
     write.set_defaults(run=_write)
 
@@ -64,52 +66,46 @@ def _parser() -> argparse.ArgumentParser:
 def _write(args: argparse.Namespace) -> int:
     target = load_target(args.module)
     sandbox.require_docker()
-    client = _client()
-
     context = gather_context(target)
-    prompt = drafter.build_prompt(target, context)
+    model = Model(_client(), args.model, target, context, args.max_cost)
+
     sent = ", ".join([target.module_path.as_posix(), *(str(item.path) for item in context)])
     print(f"Sends to the Anthropic API: {sent}")
+    print(f"Spends at most ${args.max_cost:.2f} with {args.model}.")
     if not args.yes and not _confirm("Continue?"):
         return 1
 
-    planned = drafter.plan(client, args.model, prompt, args.max_cost)
-    print(f"Costs at most ${planned.most_it_can_cost:.2f} with {args.model}.")
-    if not args.yes and not _confirm("Write the tests?"):
-        return 1
-
-    # Everything that can fail for free happens before the paid request.
+    # Everything that can fail for free happens before the first paid request.
+    model.check_budget()
     print("Installing the project in a sandbox...")
     limits = sandbox.Limits(seconds=args.timeout)
     image = sandbox.build_image(target, args.python)
     baseline = sandbox.measure_import(target, image, limits)
-
-    print("Writing tests...")
-    drafted = drafter.draft(client, planned)
-    print("Running them...")
-    result = sandbox.run_tests(target, image, drafted.draft.code, limits)
-    trace = report.save_trace(target.root, planned, drafted, result)
+    try:
+        outcome = write_tests(target, image, model, limits, say=print)
+    except TestwardenError as error:
+        folder = report.save_trace(target.root, model, None)
+        raise TestwardenError(
+            f"{error}\nSpent ${model.spent:.4f}. Details are in {folder.relative_to(target.root)}."
+        ) from error
+    folder = report.save_trace(target.root, model, outcome)
 
     print()
-    print(report.summary(baseline, result))
-    print(f"Cost:      ${drafted.cost:.4f}")
-    print(f"Details:   {trace.relative_to(target.root)}")
+    print(report.summary(baseline, outcome, model.spent))
+    print(f"Details:   {folder.relative_to(target.root)}")
 
-    destination = target.suggested_test_path
-    if args.yes:
-        save = result.all_passed
-    else:
-        print(f"\n{drafted.draft.code}")
-        save = _confirm(f"Save as {destination}?")
-    if save:
-        path = target.root / destination
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("x", encoding="utf-8") as file:  # never overwrite
-            file.write(drafted.draft.code)
-        print(f"Saved {destination}.")
-    else:
-        print(f"Not saved. The draft is in {trace.relative_to(target.root)}/test_draft.py.")
-    return 0 if result.all_passed else 1
+    if outcome.kept:
+        destination = target.suggested_test_path
+        if not args.yes:
+            print(f"\n{outcome.code}")
+        if args.yes or _confirm(f"Save {len(outcome.kept)} tests as {destination}?"):
+            path = target.root / destination
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("x", encoding="utf-8") as file:  # never overwrite
+                file.write(outcome.code)
+            print(f"Saved {destination}.")
+    found_bug = any(item.fate == "possible_bug" for item in outcome.set_aside)
+    return 0 if outcome.kept and not found_bug else 1
 
 
 def _check(args: argparse.Namespace) -> int:
@@ -121,7 +117,7 @@ def _check(args: argparse.Namespace) -> int:
     image = sandbox.build_image(target, args.python)
     baseline = sandbox.measure_import(target, image, limits)
     result = sandbox.run_tests(target, image, args.tests.read_text(encoding="utf-8"), limits)
-    print(report.summary(baseline, result))
+    print(report.run_summary(baseline, result))
     if not result.outcomes:
         print(result.output)
     return 0 if result.all_passed else 1
