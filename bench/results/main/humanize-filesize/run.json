@@ -1,0 +1,92 @@
+{
+  "model": "claude-sonnet-5-6",
+  "billed": false,
+  "list_price_usd": 0.06192159999999999,
+  "material": "<file path=\"src\\humanize\\filesize.py\" role=\"module to test\">\n\"\"\"Bits and bytes related humanization.\"\"\"\n\nfrom __future__ import annotations\n\n__lazy_modules__ = {\"humanize.i18n\"}\n\nfrom humanize.i18n import _gettext as _\nfrom humanize.i18n import _gettext_noop as N_\n\nsuffixes = {\n    \"decimal\": (\n        N_(\"kB\"),\n        N_(\"MB\"),\n        N_(\"GB\"),\n        N_(\"TB\"),\n        N_(\"PB\"),\n        N_(\"EB\"),\n        N_(\"ZB\"),\n        N_(\"YB\"),\n        N_(\"RB\"),\n        N_(\"QB\"),\n    ),\n    \"binary\": (\n        N_(\"KiB\"),\n        N_(\"MiB\"),\n        N_(\"GiB\"),\n        N_(\"TiB\"),\n        N_(\"PiB\"),\n        N_(\"EiB\"),\n        N_(\"ZiB\"),\n        N_(\"YiB\"),\n        N_(\"RiB\"),\n        N_(\"QiB\"),\n    ),\n    \"gnu\": \"KMGTPEZYRQ\",\n}\n\n\ndef naturalsize(\n    value: float | str,\n    binary: bool = False,\n    gnu: bool = False,\n    format: str = \"%.1f\",\n) -> str:\n    \"\"\"Format a number of bytes like a human-readable filesize (e.g. 10 kB).\n\n    By default, decimal suffixes (kB, MB) are used.\n\n    Non-GNU modes are compatible with jinja2's `filesizeformat` filter.\n\n    Examples:\n        ```pycon\n        >>> naturalsize(3000000)\n        '3.0 MB'\n        >>> naturalsize(300, False, True)\n        '300B'\n        >>> naturalsize(3000, False, True)\n        '2.9K'\n        >>> naturalsize(3000, False, True, \"%.3f\")\n        '2.930K'\n        >>> naturalsize(3000, True)\n        '2.9 KiB'\n        >>> naturalsize(10**28)\n        '10.0 RB'\n        >>> naturalsize(10**34 * 3)\n        '30000.0 QB'\n        >>> naturalsize(-4096, True)\n        '-4.0 KiB'\n\n        ```\n\n    Args:\n        value (int, float, str): Integer to convert.\n        binary (bool): If `True`, uses binary suffixes (KiB, MiB) with base\n            2<sup>10</sup> instead of 10<sup>3</sup>.\n        gnu (bool): If `True`, the binary argument is ignored and GNU-style\n            (`ls -sh` style) prefixes are used (K, M) with the 2**10 definition.\n        format (str): Custom formatter.\n\n    Returns:\n        str: Human readable representation of a filesize.\n    \"\"\"\n    if gnu:\n        suffix = suffixes[\"gnu\"]\n    elif binary:\n        suffix = suffixes[\"binary\"]\n    else:\n        suffix = suffixes[\"decimal\"]\n\n    base = 1024 if (gnu or binary) else 1000\n    bytes_ = float(value)\n    abs_bytes = abs(bytes_)\n\n    if abs_bytes == 1 and not gnu:\n        return _(\"%d Byte\") % int(bytes_)\n\n    if abs_bytes < base:\n        return f\"{int(bytes_)}B\" if gnu else _(\"%d Bytes\") % int(bytes_)\n\n    from math import log\n\n    exp = int(min(log(abs_bytes, base), len(suffix)))\n    # The suffix is chosen from the unrounded byte count, but `format` rounds the\n    # mantissa afterward; rounding can push it up to `base` (e.g. 999999 is\n    # 999.999 kB, which formats to \"1000.0 kB\"). When that happens and a larger\n    # suffix is available, step up one suffix so the result reads \"1.0 MB\".\n    if exp < len(suffix) and abs(float(format % (abs_bytes / (base**exp)))) >= base:\n        exp += 1\n    space = \"\" if gnu else \" \"\n    ret: str = format % (bytes_ / (base**exp)) + space + _(suffix[exp - 1])\n    return ret\n\n</file>",
+  "requests": [
+    {
+      "step": "draft",
+      "task": "Write a pytest file for `humanize.filesize`. It will be saved as tests/test_humanize_filesize.py. Return the complete file in `code`, and one entry in `cases` for each test function.",
+      "answer": "{\"code\": \"\\\"\\\"\\\"Tests for humanize.filesize.\\\"\\\"\\\"\\n\\nfrom __future__ import annotations\\n\\nimport pytest\\n\\nfrom humanize.filesize import naturalsize\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"args, expected\\\",\\n    [\\n        ((3000000,), \\\"3.0 MB\\\"),\\n        ((300, False, True), \\\"300B\\\"),\\n        ((3000, False, True), \\\"2.9K\\\"),\\n        ((3000, False, True, \\\"%.3f\\\"), \\\"2.930K\\\"),\\n        ((3000, True), \\\"2.9 KiB\\\"),\\n        ((10**28,), \\\"10.0 RB\\\"),\\n        ((10**34 * 3,), \\\"30000.0 QB\\\"),\\n        ((-4096, True), \\\"-4.0 KiB\\\"),\\n    ],\\n)\\ndef test_naturalsize_documented_examples(args, expected):\\n    assert naturalsize(*args) == expected\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"value, expected\\\",\\n    [\\n        (0, \\\"0 Bytes\\\"),\\n        (1, \\\"1 Byte\\\"),\\n        (-1, \\\"-1 Byte\\\"),\\n        (2, \\\"2 Bytes\\\"),\\n        (999, \\\"999 Bytes\\\"),\\n        (1000, \\\"1.0 kB\\\"),\\n    ],\\n)\\ndef test_naturalsize_byte_counts_and_first_boundary(value, expected):\\n    assert naturalsize(value) == expected\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"value, kwargs, expected\\\",\\n    [\\n        (1, {\\\"gnu\\\": True}, \\\"1B\\\"),\\n        (1023, {\\\"gnu\\\": True}, \\\"1023B\\\"),\\n        (1024, {\\\"gnu\\\": True}, \\\"1.0K\\\"),\\n        (1023, {\\\"binary\\\": True}, \\\"1023 Bytes\\\"),\\n        (1024, {\\\"binary\\\": True}, \\\"1.0 KiB\\\"),\\n    ],\\n)\\ndef test_naturalsize_base_1024_boundaries(value, kwargs, expected):\\n    assert naturalsize(value, **kwargs) == expected\\n\\n\\ndef test_naturalsize_gnu_ignores_binary():\\n    assert naturalsize(3000, binary=True, gnu=True) == \\\"2.9K\\\"\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"power, suffix\\\",\\n    list(enumerate([\\\"kB\\\", \\\"MB\\\", \\\"GB\\\", \\\"TB\\\", \\\"PB\\\", \\\"EB\\\", \\\"ZB\\\", \\\"YB\\\", \\\"RB\\\", \\\"QB\\\"], 1)),\\n)\\ndef test_naturalsize_exact_decimal_powers(power, suffix):\\n    assert naturalsize(1000**power) == f\\\"1.0 {suffix}\\\"\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"value, kwargs, expected\\\",\\n    [\\n        (999999, {}, \\\"1.0 MB\\\"),\\n        (-999999, {}, \\\"-1.0 MB\\\"),\\n        (1024**2 - 1, {\\\"binary\\\": True}, \\\"1.0 MiB\\\"),\\n        (1024**2 - 1, {\\\"gnu\\\": True}, \\\"1.0M\\\"),\\n    ],\\n)\\ndef test_naturalsize_rounding_up_moves_to_next_suffix(value, kwargs, expected):\\n    assert naturalsize(value, **kwargs) == expected\\n\\n\\ndef test_naturalsize_rounding_up_at_largest_suffix_stays_there():\\n    assert naturalsize(999999 * 10**27) == \\\"1000.0 QB\\\"\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"value, expected\\\",\\n    [\\n        (\\\"3000000\\\", \\\"3.0 MB\\\"),\\n        (3000000.0, \\\"3.0 MB\\\"),\\n    ],\\n)\\ndef test_naturalsize_accepts_str_and_float(value, expected):\\n    assert naturalsize(value) == expected\\n\\n\\ndef test_naturalsize_custom_format_with_literal_text():\\n    assert naturalsize(3000, format=\\\"[%.1f]\\\") == \\\"[3.0] kB\\\"\\n\\n\\ndef test_naturalsize_non_numeric_string_raises():\\n    with pytest.raises(ValueError):\\n        naturalsize(\\\"not a number\\\")\\n\", \"cases\": [{\"name\": \"test_naturalsize_documented_examples\", \"basis\": \"docstring\", \"evidence\": \">>> naturalsize(3000, False, True, \\\"%.3f\\\")\"}, {\"name\": \"test_naturalsize_byte_counts_and_first_boundary\", \"basis\": \"docstring\", \"evidence\": \"Non-GNU modes are compatible with jinja2's `filesizeformat` filter.\"}, {\"name\": \"test_naturalsize_base_1024_boundaries\", \"basis\": \"docstring\", \"evidence\": \"(`ls -sh` style) prefixes are used (K, M) with the 2**10 definition.\"}, {\"name\": \"test_naturalsize_gnu_ignores_binary\", \"basis\": \"docstring\", \"evidence\": \"If `True`, the binary argument is ignored\"}, {\"name\": \"test_naturalsize_exact_decimal_powers\", \"basis\": \"docstring\", \"evidence\": \"By default, decimal suffixes (kB, MB) are used.\"}, {\"name\": \"test_naturalsize_rounding_up_moves_to_next_suffix\", \"basis\": \"comment\", \"evidence\": \"999.999 kB, which formats to \\\"1000.0 kB\\\"). When that happens and a larger\"}, {\"name\": \"test_naturalsize_rounding_up_at_largest_suffix_stays_there\", \"basis\": \"comment\", \"evidence\": \"suffix is available, step up one suffix\"}, {\"name\": \"test_naturalsize_accepts_str_and_float\", \"basis\": \"signature\", \"evidence\": \"value: float | str,\"}, {\"name\": \"test_naturalsize_custom_format_with_literal_text\", \"basis\": \"docstring\", \"evidence\": \"format (str): Custom formatter.\"}, {\"name\": \"test_naturalsize_non_numeric_string_raises\", \"basis\": \"current_behaviour\", \"evidence\": \"bytes_ = float(value)\"}]}",
+      "stop_reason": "end_turn",
+      "usage": {
+        "input_tokens": 2,
+        "output_tokens": 3325,
+        "cache_write_tokens": 2079,
+        "cache_read_tokens": 1076
+      },
+      "list_price_usd": 0.041677599999999995
+    },
+    {
+      "step": "triage",
+      "task": "These tests failed. For each one, decide whether the test is wrong or the module is.\n\nJudge only by what the module is meant to do: docstrings, comments, signatures, documentation, and how other code uses it. What the code does now is not evidence of what it should do, because the question is whether the code is right.\n\n- \"code_wrong\": the evidence supports what the test expects.\n- \"test_wrong\": the evidence contradicts what the test expects, or the test itself is broken, for example by a bad setup or a wrong call.\n- \"unclear\": there is no evidence either way.\n\nIn `quote`, copy the exact words that settle it from the files above. Leave it empty if there are none.\n\n<test name=\"test_naturalsize_custom_format_with_literal_text\">\ndef test_naturalsize_custom_format_with_literal_text():\n    assert naturalsize(3000, format=\"[%.1f]\") == \"[3.0] kB\"\n\n<basis>docstring: format (str): Custom formatter.</basis>\n<problem>\ntests/test_humanize_filesize.py:97: in test_naturalsize_custom_format_with_literal_text\n    assert naturalsize(3000, format=\"[%.1f]\") == \"[3.0] kB\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nsrc/humanize/filesize.py:107: in naturalsize\n    if exp < len(suffix) and abs(float(format % (abs_bytes / (base**exp)))) >= base:\n                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   ValueError: could not convert string to float: '[3.0]'\n</problem>\n</test>",
+      "answer": "{\"verdicts\": [{\"name\": \"test_naturalsize_custom_format_with_literal_text\", \"verdict\": \"code_wrong\", \"quote\": \"format (str): Custom formatter.\", \"reason\": \"`format` is documented as a custom formatter, has a printf-style default (\\\"%.1f\\\") and is applied with `%`, so \\\"[%.1f]\\\" is a valid formatter. Nothing limits it to output that parses as a number. The rounding-rollover check calls `float()` on the formatted text and raises ValueError on the literal brackets. That check is only meant to choose the suffix, so it shouldn't stop custom formats from working. The docstring doesn't mention literal text specifically, so this relies on the ordinary meaning of a custom `%` formatter.\"}]}",
+      "stop_reason": "end_turn",
+      "usage": {
+        "input_tokens": 2,
+        "output_tokens": 562,
+        "cache_write_tokens": 3655,
+        "cache_read_tokens": 0
+      },
+      "list_price_usd": 0.020243999999999998
+    }
+  ],
+  "kept": [
+    {
+      "name": "test_naturalsize_documented_examples",
+      "basis": "docstring",
+      "evidence": ">>> naturalsize(3000, False, True, \"%.3f\")"
+    },
+    {
+      "name": "test_naturalsize_byte_counts_and_first_boundary",
+      "basis": "docstring",
+      "evidence": "Non-GNU modes are compatible with jinja2's `filesizeformat` filter."
+    },
+    {
+      "name": "test_naturalsize_base_1024_boundaries",
+      "basis": "docstring",
+      "evidence": "(`ls -sh` style) prefixes are used (K, M) with the 2**10 definition."
+    },
+    {
+      "name": "test_naturalsize_gnu_ignores_binary",
+      "basis": "docstring",
+      "evidence": "If `True`, the binary argument is ignored"
+    },
+    {
+      "name": "test_naturalsize_exact_decimal_powers",
+      "basis": "docstring",
+      "evidence": "By default, decimal suffixes (kB, MB) are used."
+    },
+    {
+      "name": "test_naturalsize_rounding_up_moves_to_next_suffix",
+      "basis": "comment",
+      "evidence": "999.999 kB, which formats to \"1000.0 kB\"). When that happens and a larger"
+    },
+    {
+      "name": "test_naturalsize_rounding_up_at_largest_suffix_stays_there",
+      "basis": "comment",
+      "evidence": "suffix is available, step up one suffix"
+    },
+    {
+      "name": "test_naturalsize_accepts_str_and_float",
+      "basis": "signature",
+      "evidence": "value: float | str,"
+    },
+    {
+      "name": "test_naturalsize_non_numeric_string_raises",
+      "basis": "current_behaviour",
+      "evidence": ""
+    }
+  ],
+  "unchecked": [],
+  "set_aside": [
+    {
+      "name": "test_naturalsize_custom_format_with_literal_text",
+      "fate": "possible_bug",
+      "reason": "`format` is documented as a custom formatter, has a printf-style default (\"%.1f\") and is applied with `%`, so \"[%.1f]\" is a valid formatter. Nothing limits it to output that parses as a number. The rounding-rollover check calls `float()` on the formatted text and raises ValueError on the literal brackets. That check is only meant to choose the suffix, so it shouldn't stop custom formats from working. The docstring doesn't mention literal text specifically, so this relies on the ordinary meaning of a custom `%` formatter.",
+      "code": "\"\"\"Tests for humanize.filesize.\"\"\"\n\nfrom __future__ import annotations\n\nimport pytest\n\nfrom humanize.filesize import naturalsize\n\n\ndef test_naturalsize_custom_format_with_literal_text():\n    assert naturalsize(3000, format=\"[%.1f]\") == \"[3.0] kB\"\n",
+      "quote": "format (str): Custom formatter.",
+      "failure": "tests/test_humanize_filesize.py:97: in test_naturalsize_custom_format_with_literal_text\n    assert naturalsize(3000, format=\"[%.1f]\") == \"[3.0] kB\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nsrc/humanize/filesize.py:107: in naturalsize\n    if exp < len(suffix) and abs(float(format % (abs_bytes / (base**exp)))) >= base:\n                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   ValueError: could not convert string to float: '[3.0]'"
+    }
+  ]
+}

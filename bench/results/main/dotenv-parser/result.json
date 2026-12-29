@@ -1,0 +1,29 @@
+{
+  "entry": {
+    "name": "dotenv-parser",
+    "set": "tuning",
+    "repo": "https://github.com/theskumar/python-dotenv",
+    "release": "v1.2.5",
+    "commit": "3343253353f8a1a3acef6b2563c8f9a5d3206a4c",
+    "module": "src/dotenv/parser.py",
+    "own_tests": "tests/test_parser.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "d8d39bb",
+  "error": null,
+  "kept": 12,
+  "recorded": 6,
+  "set_aside": {},
+  "coverage_before": 32.6797385620915,
+  "coverage": 96.73202614379085,
+  "requests": 1,
+  "tokens": 7956,
+  "list_price_usd": 0.0490316
+}

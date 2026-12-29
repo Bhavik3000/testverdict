@@ -1,0 +1,85 @@
+{
+  "model": "claude-sonnet-5-6",
+  "billed": false,
+  "list_price_usd": 0.0490316,
+  "material": "<file path=\"tests/conftest.py\" role=\"shared fixtures\">\nimport pytest\nfrom click.testing import CliRunner\n\n\n@pytest.fixture\ndef cli():\n    runner = CliRunner()\n    with runner.isolated_filesystem():\n        yield runner\n\n\n@pytest.fixture\ndef dotenv_path(tmp_path):\n    path = tmp_path / \".env\"\n    path.write_bytes(b\"\")\n    yield path\n\n</file>\n\n<file path=\"src\\dotenv\\parser.py\" role=\"module to test\">\nimport codecs\nimport re\nfrom typing import (\n    IO,\n    Iterator,\n    Match,\n    NamedTuple,\n    Optional,\n    Pattern,\n    Sequence,\n)\n\n\ndef make_regex(string: str, extra_flags: int = 0) -> Pattern[str]:\n    return re.compile(string, re.UNICODE | extra_flags)\n\n\n_multiline_whitespace = make_regex(r\"\\s*\", extra_flags=re.MULTILINE)\n_whitespace = make_regex(r\"[^\\S\\r\\n]*\")\n_export = make_regex(r\"(?:export[^\\S\\r\\n]+)?\")\n_single_quoted_key = make_regex(r\"'([^']+)'\")\n_unquoted_key = make_regex(r\"([^=\\#\\s]+)\")\n_equal_sign = make_regex(r\"(=[^\\S\\r\\n]*)\")\n# A backslash always escapes the character after it, so that an escaped\n# backslash (`\\\\`) is not mistaken for the start of an escaped quote.\n_single_quoted_value = make_regex(r\"'((?:\\\\.|[^'\\\\])*)'\", extra_flags=re.DOTALL)\n_double_quoted_value = make_regex(r'\"((?:\\\\.|[^\"\\\\])*)\"', extra_flags=re.DOTALL)\n_unquoted_value = make_regex(r\"([^\\r\\n]*)\")\n# The lookbehind only tries each run of whitespace once, from its first character.\n_inline_comment = make_regex(r\"(?<!\\s)\\s+#.*\")\n_comment = make_regex(r\"(?:[^\\S\\r\\n]*#[^\\r\\n]*)?\")\n_end_of_line = make_regex(r\"[^\\S\\r\\n]*(?:\\r\\n|\\n|\\r|$)\")\n_rest_of_line = make_regex(r\"[^\\r\\n]*(?:\\r\\n|\\n|\\r)?\")\n_double_quote_escapes = make_regex(r\"\\\\[\\\\'\\\"abfnrtv]\")\n_single_quote_escapes = make_regex(r\"\\\\[\\\\']\")\n\n\nclass Original(NamedTuple):\n    string: str\n    line: int\n\n\nclass Binding(NamedTuple):\n    key: Optional[str]\n    value: Optional[str]\n    original: Original\n    error: bool\n\n\nclass Position:\n    def __init__(self, chars: int, line: int) -> None:\n        self.chars = chars\n        self.line = line\n\n    @classmethod\n    def start(cls) -> \"Position\":\n        return cls(chars=0, line=1)\n\n    def set(self, other: \"Position\") -> None:\n        self.chars = other.chars\n        self.line = other.line\n\n    def advance(self, string: str) -> None:\n        self.chars += len(string)\n        # `\\r\\n` is a single newline, so it must not be counted twice.\n        self.line += string.count(\"\\n\")\n        if \"\\r\" in string:\n            self.line += string.count(\"\\r\") - string.count(\"\\r\\n\")\n\n\nclass Error(Exception):\n    pass\n\n\nclass Reader:\n    def __init__(self, stream: IO[str]) -> None:\n        self.string = stream.read().removeprefix(\"\\ufeff\")\n        self.position = Position.start()\n        self.mark = Position.start()\n\n    def has_next(self) -> bool:\n        return self.position.chars < len(self.string)\n\n    def set_mark(self) -> None:\n        self.mark.set(self.position)\n\n    def get_marked(self) -> Original:\n        return Original(\n            string=self.string[self.mark.chars : self.position.chars],\n            line=self.mark.line,\n        )\n\n    def peek(self, count: int) -> str:\n        return self.string[self.position.chars : self.position.chars + count]\n\n    def read(self, count: int) -> str:\n        result = self.string[self.position.chars : self.position.chars + count]\n        if len(result) < count:\n            raise Error(\"read: End of string\")\n        self.position.advance(result)\n        return result\n\n    def read_regex(self, regex: Pattern[str]) -> Sequence[str]:\n        match = regex.match(self.string, self.position.chars)\n        if match is None:\n            raise Error(\"read_regex: Pattern not found\")\n        self.position.advance(match.group())\n        return match.groups()\n\n\ndef decode_escapes(regex: Pattern[str], string: str) -> str:\n    def decode_match(match: Match[str]) -> str:\n        return codecs.decode(match.group(0), \"unicode-escape\")  # type: ignore\n\n    if \"\\\\\" not in string:\n        return string\n    return regex.sub(decode_match, string)\n\n\ndef parse_key(reader: Reader) -> Optional[str]:\n    char = reader.peek(1)\n    if char == \"#\":\n        return None\n    elif char == \"'\":\n        (key,) = reader.read_regex(_single_quoted_key)\n    else:\n        (key,) = reader.read_regex(_unquoted_key)\n    return key\n\n\ndef parse_unquoted_value(reader: Reader) -> str:\n    (part,) = reader.read_regex(_unquoted_value)\n    if \"#\" in part:\n        part = _inline_comment.sub(\"\", part)\n    return part.rstrip()\n\n\ndef parse_value(reader: Reader) -> str:\n    char = reader.peek(1)\n    if char == \"'\":\n        (value,) = reader.read_regex(_single_quoted_value)\n        return decode_escapes(_single_quote_escapes, value)\n    elif char == '\"':\n        (value,) = reader.read_regex(_double_quoted_value)\n        return decode_escapes(_double_quote_escapes, value)\n    elif char in (\"\", \"\\n\", \"\\r\"):\n        return \"\"\n    else:\n        return parse_unquoted_value(reader)\n\n\ndef parse_binding(reader: Reader) -> Binding:\n    reader.set_mark()\n    try:\n        reader.read_regex(_multiline_whitespace)\n        if not reader.has_next():\n            return Binding(\n                key=None,\n                value=None,\n                original=reader.get_marked(),\n                error=False,\n            )\n        reader.read_regex(_export)\n        key = parse_key(reader)\n        reader.read_regex(_whitespace)\n        if reader.peek(1) == \"=\":\n            (equal_sign,) = reader.read_regex(_equal_sign)\n            # If there is whitespace after `=` and the value starts with `#`,\n            # the value is empty and the rest of the line is an inline comment\n            # (e.g. `KEY= # comment`). Without whitespace (`KEY=#novalue`) the\n            # `#` is part of the unquoted value.\n            if len(equal_sign) > 1 and reader.peek(1) == \"#\":\n                value: Optional[str] = \"\"\n            else:\n                value = parse_value(reader)\n        else:\n            value = None\n        reader.read_regex(_comment)\n        reader.read_regex(_end_of_line)\n        return Binding(\n            key=key,\n            value=value,\n            original=reader.get_marked(),\n            error=False,\n        )\n    except Error:\n        reader.read_regex(_rest_of_line)\n        return Binding(\n            key=None,\n            value=None,\n            original=reader.get_marked(),\n            error=True,\n        )\n\n\ndef parse_stream(stream: IO[str]) -> Iterator[Binding]:\n    reader = Reader(stream)\n    while reader.has_next():\n        yield parse_binding(reader)\n\n</file>",
+  "requests": [
+    {
+      "step": "draft",
+      "task": "Write a pytest file for `dotenv.parser`. It will be saved as tests/test_dotenv_parser.py. Return the complete file in `code`, and one entry in `cases` for each test function.",
+      "answer": "{\"code\": \"import io\\n\\nimport pytest\\n\\nfrom dotenv.parser import (\\n    Binding,\\n    Error,\\n    Original,\\n    Position,\\n    Reader,\\n    parse_stream,\\n)\\n\\n\\ndef parse(text):\\n    return list(parse_stream(io.StringIO(text)))\\n\\n\\ndef pairs(text):\\n    return [(b.key, b.value, b.error) for b in parse(text)]\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"text,value\\\",\\n    [\\n        (\\\"KEY= # comment\\\", \\\"\\\"),\\n        (\\\"KEY=\\\\t# comment\\\", \\\"\\\"),\\n        (\\\"KEY=#novalue\\\", \\\"#novalue\\\"),\\n        (\\\"KEY=a#b\\\", \\\"a#b\\\"),\\n        (\\\"KEY=a # comment\\\", \\\"a\\\"),\\n        (\\\"KEY=a  \\\\t  # comment\\\", \\\"a\\\"),\\n    ],\\n)\\ndef test_hash_in_unquoted_value(text, value):\\n    assert pairs(text) == [(\\\"KEY\\\", value, False)]\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"text,value\\\",\\n    [\\n        (r\\\"KEY='a\\\\\\\\'\\\", \\\"a\\\\\\\\\\\"),\\n        (r'KEY=\\\"a\\\\\\\\\\\"', \\\"a\\\\\\\\\\\"),\\n        (r\\\"KEY='a\\\\'b'\\\", \\\"a'b\\\"),\\n        (r'KEY=\\\"a\\\\\\\"b\\\"', 'a\\\"b'),\\n        (r'KEY=\\\"a\\\\\\\\n\\\"', \\\"a\\\\\\\\n\\\"),\\n        (r'KEY=\\\"a\\\\\\\\\\\\\\\"b\\\"', 'a\\\\\\\\\\\"b'),\\n    ],\\n)\\ndef test_backslash_escapes_following_character(text, value):\\n    assert pairs(text) == [(\\\"KEY\\\", value, False)]\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"text,value\\\",\\n    [\\n        (r'KEY=\\\"a\\\\nb\\\\tc\\\"', \\\"a\\\\nb\\\\tc\\\"),\\n        (r\\\"KEY='a\\\\nb'\\\", r\\\"a\\\\nb\\\"),\\n        (r\\\"KEY=a\\\\nb\\\", r\\\"a\\\\nb\\\"),\\n        ('KEY=\\\"\\u00e9\\\\\\\\n\\u2603\\\"', \\\"\\u00e9\\\\n\\u2603\\\"),\\n    ],\\n)\\ndef test_escape_decoding_depends_on_quoting(text, value):\\n    assert pairs(text) == [(\\\"KEY\\\", value, False)]\\n\\n\\n@pytest.mark.parametrize(\\\"newline\\\", [\\\"\\\\n\\\", \\\"\\\\r\\\\n\\\", \\\"\\\\r\\\"])\\ndef test_each_newline_style_counts_once(newline):\\n    text = newline.join([\\\"a=1\\\", \\\"b=2\\\", \\\"c=3\\\"])\\n\\n    bindings = parse(text)\\n\\n    assert [(b.key, b.value) for b in bindings] == [\\n        (\\\"a\\\", \\\"1\\\"),\\n        (\\\"b\\\", \\\"2\\\"),\\n        (\\\"c\\\", \\\"3\\\"),\\n    ]\\n    assert [b.original.line for b in bindings] == [1, 2, 3]\\n\\n\\n@pytest.mark.parametrize(\\\"newline\\\", [\\\"\\\\n\\\", \\\"\\\\r\\\\n\\\", \\\"\\\\r\\\"])\\ndef test_multiline_quoted_value_advances_line_number(newline):\\n    text = f'a=\\\"x{newline}y\\\"{newline}b=2'\\n\\n    bindings = parse(text)\\n\\n    assert [b.value for b in bindings] == [f\\\"x{newline}y\\\", \\\"2\\\"]\\n    assert [b.original.line for b in bindings] == [1, 3]\\n\\n\\ndef test_position_advance_counts_mixed_newlines():\\n    position = Position.start()\\n\\n    position.advance(\\\"a\\\\r\\\\nb\\\\rc\\\\nd\\\")\\n\\n    assert (position.chars, position.line) == (8, 4)\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"text,expected\\\",\\n    [\\n        (\\\"export KEY=1\\\", (\\\"KEY\\\", \\\"1\\\")),\\n        (\\\"export\\\\tKEY=1\\\", (\\\"KEY\\\", \\\"1\\\")),\\n        (\\\"export=1\\\", (\\\"export\\\", \\\"1\\\")),\\n        (\\\"exportKEY=1\\\", (\\\"exportKEY\\\", \\\"1\\\")),\\n        (\\\"'my key'=1\\\", (\\\"my key\\\", \\\"1\\\")),\\n        (\\\"KEY\\\", (\\\"KEY\\\", None)),\\n        (\\\"KEY=\\\", (\\\"KEY\\\", \\\"\\\")),\\n        (\\\"KEY = a b \\\", (\\\"KEY\\\", \\\"a b\\\")),\\n        (\\\"# KEY=1\\\", (None, None)),\\n    ],\\n)\\ndef test_binding_forms(text, expected):\\n    assert pairs(text) == [(*expected, False)]\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"line\\\",\\n    [\\\"KEY='abc\\\", 'KEY=\\\"abc', 'KEY=\\\"abc\\\" junk', \\\"=value\\\", r'KEY=\\\"abc\\\\\\\"'],\\n)\\ndef test_malformed_line_is_reported_and_parsing_continues(line):\\n    bindings = parse(line + \\\"\\\\nb=2\\\\n\\\")\\n\\n    assert bindings == [\\n        Binding(None, None, Original(line + \\\"\\\\n\\\", 1), True),\\n        Binding(\\\"b\\\", \\\"2\\\", Original(\\\"b=2\\\\n\\\", 2), False),\\n    ]\\n\\n\\ndef test_originals_reassemble_the_input():\\n    text = \\\"# c\\\\r\\\\n\\\\r\\\\na=1 # x\\\\nbad='\\\\nexport b=\\\\\\\"2\\\\\\\"\\\\r\\\"\\n\\n    assert \\\"\\\".join(b.original.string for b in parse(text)) == text\\n\\n\\ndef test_leading_byte_order_mark_is_ignored():\\n    assert parse(\\\"\\\\ufeffa=1\\\") == [Binding(\\\"a\\\", \\\"1\\\", Original(\\\"a=1\\\", 1), False)]\\n\\n\\ndef test_empty_stream_yields_nothing():\\n    assert parse(\\\"\\\") == []\\n\\n\\ndef test_reading_past_end_raises_error():\\n    reader = Reader(io.StringIO(\\\"ab\\\"))\\n\\n    with pytest.raises(Error, match=\\\"End of string\\\"):\\n        reader.read(3)\\n\", \"cases\": [{\"name\": \"test_hash_in_unquoted_value\", \"basis\": \"comment\", \"evidence\": \"If there is whitespace after `=` and the value starts with `#`,\"}, {\"name\": \"test_backslash_escapes_following_character\", \"basis\": \"comment\", \"evidence\": \"A backslash always escapes the character after it, so that an escaped\"}, {\"name\": \"test_escape_decoding_depends_on_quoting\", \"basis\": \"current_behaviour\", \"evidence\": \"_single_quote_escapes = make_regex(r\\\"\\\\\\\\[\\\\\\\\']\\\")\"}, {\"name\": \"test_each_newline_style_counts_once\", \"basis\": \"comment\", \"evidence\": \"`\\\\r\\\\n` is a single newline, so it must not be counted twice.\"}, {\"name\": \"test_multiline_quoted_value_advances_line_number\", \"basis\": \"comment\", \"evidence\": \"`\\\\r\\\\n` is a single newline, so it must not be counted twice.\"}, {\"name\": \"test_position_advance_counts_mixed_newlines\", \"basis\": \"comment\", \"evidence\": \"`\\\\r\\\\n` is a single newline, so it must not be counted twice.\"}, {\"name\": \"test_binding_forms\", \"basis\": \"current_behaviour\", \"evidence\": \"_export = make_regex(r\\\"(?:export[^\\\\S\\\\r\\\\n]+)?\\\")\"}, {\"name\": \"test_malformed_line_is_reported_and_parsing_continues\", \"basis\": \"current_behaviour\", \"evidence\": \"error: bool\"}, {\"name\": \"test_originals_reassemble_the_input\", \"basis\": \"signature\", \"evidence\": \"class Original(NamedTuple):\"}, {\"name\": \"test_leading_byte_order_mark_is_ignored\", \"basis\": \"current_behaviour\", \"evidence\": \"self.string = stream.read().removeprefix(\\\"\\\\ufeff\\\")\"}, {\"name\": \"test_empty_stream_yields_nothing\", \"basis\": \"current_behaviour\", \"evidence\": \"while reader.has_next():\"}, {\"name\": \"test_reading_past_end_raises_error\", \"basis\": \"current_behaviour\", \"evidence\": \"raise Error(\\\"read: End of string\\\")\"}]}",
+      "stop_reason": "end_turn",
+      "usage": {
+        "input_tokens": 2,
+        "output_tokens": 3568,
+        "cache_write_tokens": 3310,
+        "cache_read_tokens": 1076
+      },
+      "list_price_usd": 0.0490316
+    }
+  ],
+  "kept": [
+    {
+      "name": "test_hash_in_unquoted_value",
+      "basis": "comment",
+      "evidence": "If there is whitespace after `=` and the value starts with `#`,"
+    },
+    {
+      "name": "test_backslash_escapes_following_character",
+      "basis": "comment",
+      "evidence": "A backslash always escapes the character after it, so that an escaped"
+    },
+    {
+      "name": "test_escape_decoding_depends_on_quoting",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_each_newline_style_counts_once",
+      "basis": "comment",
+      "evidence": "`\\r\\n` is a single newline, so it must not be counted twice."
+    },
+    {
+      "name": "test_multiline_quoted_value_advances_line_number",
+      "basis": "comment",
+      "evidence": "`\\r\\n` is a single newline, so it must not be counted twice."
+    },
+    {
+      "name": "test_position_advance_counts_mixed_newlines",
+      "basis": "comment",
+      "evidence": "`\\r\\n` is a single newline, so it must not be counted twice."
+    },
+    {
+      "name": "test_binding_forms",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_malformed_line_is_reported_and_parsing_continues",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_originals_reassemble_the_input",
+      "basis": "signature",
+      "evidence": "class Original(NamedTuple):"
+    },
+    {
+      "name": "test_leading_byte_order_mark_is_ignored",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_empty_stream_yields_nothing",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_reading_past_end_raises_error",
+      "basis": "current_behaviour",
+      "evidence": ""
+    }
+  ],
+  "unchecked": [],
+  "set_aside": []
+}

@@ -1,0 +1,31 @@
+{
+  "entry": {
+    "name": "humanize-filesize",
+    "set": "tuning",
+    "repo": "https://github.com/python-humanize/humanize",
+    "release": "4.17.0",
+    "commit": "a95004512dde4e8f0269946bb4af754382347441",
+    "module": "src/humanize/filesize.py",
+    "own_tests": "tests/test_filesize.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "d8d39bb",
+  "error": null,
+  "kept": 9,
+  "recorded": 1,
+  "set_aside": {
+    "test_naturalsize_custom_format_with_literal_text": "possible_bug"
+  },
+  "coverage_before": 17.142857142857142,
+  "coverage": 100.0,
+  "requests": 2,
+  "tokens": 10701,
+  "list_price_usd": 0.06192159999999999
+}

@@ -1,0 +1,29 @@
+{
+  "entry": {
+    "name": "packaging-utils",
+    "set": "tuning",
+    "repo": "https://github.com/pypa/packaging",
+    "release": "26.4",
+    "commit": "19a13d0652ab358ac6be3f069a7fb2f1b304ac73",
+    "module": "src/packaging/utils.py",
+    "own_tests": "tests/test_utils.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "d8d39bb",
+  "error": null,
+  "kept": 14,
+  "recorded": 0,
+  "set_aside": {},
+  "coverage_before": 22.22222222222222,
+  "coverage": 99.07407407407408,
+  "requests": 1,
+  "tokens": 11774,
+  "list_price_usd": 0.07049559999999999
+}
