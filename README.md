@@ -4,8 +4,8 @@ Writes pytest tests for your untested Python code, and flags likely bugs instead
 
 > **Status: early, but measured.** On 12 modules from well-known libraries, its tests caught 84% of
 > planted faults, and the projects' own tests for the same files caught 71%. On 10 real past bugs,
-> with no hint, it reported 4. With the triage step switched off, it reported none. See the
-> [benchmark](bench/README.md) for the method and its limits.
+> with no hint, it reported 4 at least once in two tries. With the triage step switched off, it
+> reported none. See the [benchmark](bench/README.md) for the method and its limits.
 
 ## Why
 

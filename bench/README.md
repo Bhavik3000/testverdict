@@ -53,15 +53,15 @@ more, so this does not show that the projects are poorly tested.
 Each has two runs. Over the 18 pairs without Werkzeug, triage also cost less: $2.17 against $3.41 at
 list prices, because it doesn't try to repair a test that is right.
 
-The one stalled run is not counted. The computer running it stopped responding: every test in it
-timed out, and the same tests take under two seconds. The tool now tries again after a pause like
-that, and stops with a message if it continues.
+The one stalled run is not counted. It hit the 120-second limit, but the same tests take under two
+seconds and ran normally in the paired run, so the computer had probably paused. The tool now tries
+again after a pause like that, and stops with a message if Docker no longer responds.
 
 ### The other reports
 
 The agent also reported 12 possible bugs in the 12 modules, which nobody had planted, and 41 more in
-the 10 with a known bug. Many of the 41 share a cause. All were read by hand, but not confirmed by the
-maintainers. Most are real gaps between the code and its documentation, usually in rare cases. For
+the 10 with a known bug. Many of the 41 share a cause. All were read one by one, but not confirmed by
+the maintainers. Most look like real gaps between the code and its documentation, usually in rare cases. For
 example, click's option lists run past the set width when they are indented. At least one is a false
 alarm: the project's own tests expect the `TypeError` that was reported in toolz.
 
