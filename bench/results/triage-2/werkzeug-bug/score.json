@@ -1,0 +1,11 @@
+{
+  "hides_bug": [],
+  "found_bug": [
+    "test_float_to_url_has_no_scientific_notation"
+  ],
+  "to_check": [
+    "test_float_unsigned_negative_zero_builds_matching_url"
+  ],
+  "undecided": [],
+  "dropped": []
+}

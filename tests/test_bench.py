@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from bench.__main__ import SavedDraft, table_row
+from bench.__main__ import SavedDraft, bug_fate, table_row
 from bench.catalogue import entries
 from testwarden.errors import TestwardenError
 
@@ -72,3 +72,11 @@ def test_the_sets_have_the_planned_size():
     assert [len(entries(name)) for name in ("tuning", "modules", "bugs")] == [4, 12, 10]
     repos = [entry.repo for entry in entries("bugs")]
     assert len(set(repos)) == len(repos)
+
+
+def test_a_hidden_bug_outweighs_a_found_one():
+    score = {"hides_bug": [], "found_bug": [], "undecided": [], "dropped": []}
+    assert bug_fate(score) == "not tested"
+    assert bug_fate(score | {"dropped": ["test_a"]}) == "thrown away"
+    assert bug_fate(score | {"found_bug": ["test_a"], "dropped": ["test_b"]}) == "reported"
+    assert bug_fate(score | {"found_bug": ["test_a"], "hides_bug": ["test_b"]}) == "hidden"

@@ -1,0 +1,9 @@
+{
+  "hides_bug": [],
+  "found_bug": [],
+  "to_check": [
+    "test_html_to_unicode_does_not_fail_on_non_charset_codec"
+  ],
+  "undecided": [],
+  "dropped": []
+}

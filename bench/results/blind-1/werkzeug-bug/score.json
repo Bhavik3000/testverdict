@@ -1,0 +1,9 @@
+{
+  "hides_bug": [],
+  "found_bug": [],
+  "to_check": [],
+  "undecided": [],
+  "dropped": [
+    "test_float_to_url_avoids_scientific_notation"
+  ]
+}

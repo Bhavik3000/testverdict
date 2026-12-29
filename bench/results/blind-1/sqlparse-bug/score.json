@@ -1,0 +1,9 @@
+{
+  "hides_bug": [],
+  "found_bug": [],
+  "to_check": [],
+  "undecided": [],
+  "dropped": [
+    "test_php_dollar_sign_is_not_interpolated"
+  ]
+}

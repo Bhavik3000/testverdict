@@ -1,0 +1,12 @@
+{
+  "hides_bug": [],
+  "found_bug": [
+    "test_php_dollar_sign_is_not_interpolated"
+  ],
+  "to_check": [
+    "test_python_newline_inside_token_gives_valid_code",
+    "test_python_surrounding_newline_gives_valid_code"
+  ],
+  "undecided": [],
+  "dropped": []
+}

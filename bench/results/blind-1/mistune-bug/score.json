@@ -1,0 +1,9 @@
+{
+  "hides_bug": [],
+  "found_bug": [],
+  "to_check": [],
+  "undecided": [],
+  "dropped": [
+    "test_linebreak_in_block_text_does_not_leak_placeholder"
+  ]
+}

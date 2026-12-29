@@ -1,0 +1,15 @@
+{
+  "hides_bug": [],
+  "found_bug": [
+    "test_str_when_cause_was_never_raised"
+  ],
+  "to_check": [
+    "test_example_main_chains_back_to_zero_division",
+    "test_get_str_of_wrapped_exception_has_traceback_and_message",
+    "test_get_str_without_cause_returns_message",
+    "test_str_of_wrapped_handled_exception_includes_trace",
+    "test_str_when_source_of_cause_is_unavailable"
+  ],
+  "undecided": [],
+  "dropped": []
+}

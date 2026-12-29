@@ -1,0 +1,9 @@
+{
+  "hides_bug": [],
+  "found_bug": [],
+  "to_check": [],
+  "undecided": [],
+  "dropped": [
+    "test_str_when_cause_was_never_raised"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "hides_bug": [],
+  "found_bug": [],
+  "to_check": [
+    "test_calling_code_covers_all_countries",
+    "test_country_code_covers_holy_see_numeric",
+    "test_country_code_covers_iso3166_letter_codes",
+    "test_currency_covers_iso4217_codes"
+  ],
+  "undecided": [
+    "test_currency_accepts_symbols_when_not_skipped"
+  ],
+  "dropped": []
+}

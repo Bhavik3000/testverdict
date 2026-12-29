@@ -2,9 +2,10 @@
 
 Writes pytest tests for your untested Python code, and flags likely bugs instead of hiding them.
 
-> **Status: early.** In its first run with a real model, it found the bug planted in the example
-> below and kept 7 other tests. On a file from Requests, its 16 tests caught the same planted faults
-> as the project's own. Those are two single runs: the [benchmark](bench/README.md) is not done yet.
+> **Status: early, but measured.** On 12 modules from well-known libraries, its tests caught 84% of
+> planted faults, and the projects' own tests for the same files caught 71%. On 10 real past bugs,
+> with no hint, it reported 4. With the triage step switched off, it reported none. See the
+> [benchmark](bench/README.md) for the method and its limits.
 
 ## Why
 

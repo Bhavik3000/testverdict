@@ -1,0 +1,9 @@
+{
+  "hides_bug": [],
+  "found_bug": [],
+  "to_check": [
+    "test_close_sockets_abstract_namespace"
+  ],
+  "undecided": [],
+  "dropped": []
+}

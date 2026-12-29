@@ -1,0 +1,15 @@
+{
+  "hides_bug": [],
+  "found_bug": [
+    "test_formatting_cause_without_captured_traceback"
+  ],
+  "to_check": [
+    "test_formatting_non_string_message",
+    "test_formatting_traceback_with_unavailable_source",
+    "test_get_str_without_cause",
+    "test_str_and_get_str_include_traceback_message_and_cause",
+    "test_wrapping_without_message_names_the_cause"
+  ],
+  "undecided": [],
+  "dropped": []
+}

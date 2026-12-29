@@ -1,0 +1,13 @@
+{
+  "hides_bug": [],
+  "found_bug": [],
+  "to_check": [
+    "test_abruptly_closed_comment_does_not_hide_meta",
+    "test_charset_inside_unterminated_quoted_string_is_ignored",
+    "test_data_charset_attribute_is_not_a_declaration",
+    "test_element_name_starting_with_body_does_not_stop_search",
+    "test_text_split_by_comment_is_not_joined_into_meta"
+  ],
+  "undecided": [],
+  "dropped": []
+}

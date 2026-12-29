@@ -1,0 +1,10 @@
+{
+  "hides_bug": [],
+  "found_bug": [],
+  "to_check": [
+    "test_python_newline_inside_token_gives_valid_literal",
+    "test_python_trailing_newline_gives_valid_assignment"
+  ],
+  "undecided": [],
+  "dropped": []
+}

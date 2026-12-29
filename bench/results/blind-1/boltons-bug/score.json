@@ -1,0 +1,9 @@
+{
+  "hides_bug": [],
+  "found_bug": [],
+  "to_check": [],
+  "undecided": [],
+  "dropped": [
+    "test_formatting_cause_without_captured_traceback"
+  ]
+}

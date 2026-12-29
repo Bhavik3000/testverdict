@@ -13,6 +13,7 @@ from test_model import FakeApi
 from testwarden import sandbox
 from testwarden.agent import Settings, write_tests
 from testwarden.backends import ApiBackend
+from testwarden.errors import Stalled
 from testwarden.model import Model
 from testwarden.project import gather_context, load_target
 
@@ -205,6 +206,28 @@ def test_an_endless_test_does_not_take_the_others_down(write):
         seconds=8,
     )
     assert fates(outcome) == {"test_label": "undecided"}
+
+
+def test_a_pause_of_the_computer_is_not_blamed_on_the_tests(write, monkeypatch):
+    calls = []
+
+    def pause_once(target, image, code, limits):
+        calls.append(code)
+        result = sandbox.run_tests(target, image, code, limits)
+        return replace(result, timed_out=True) if len(calls) == 1 else result
+
+    monkeypatch.setattr("testwarden.agent.run_tests", pause_once)
+    outcome, _ = write([], [])
+    assert list(outcome.kept) == ["test_good"]
+
+
+def test_a_computer_that_stopped_responding_ends_the_run(write, monkeypatch):
+    def never_ends(target, image, code, limits):
+        return replace(sandbox.run_tests(target, image, code, limits), timed_out=True)
+
+    monkeypatch.setattr("testwarden.agent.run_tests", never_ends)
+    with pytest.raises(Stalled, match="Even an empty test"):
+        write([], [])
 
 
 def test_running_out_of_money_keeps_what_is_finished(write):

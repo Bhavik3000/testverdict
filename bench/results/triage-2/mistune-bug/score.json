@@ -1,0 +1,12 @@
+{
+  "hides_bug": [],
+  "found_bug": [
+    "test_hard_line_break_in_block_text_leaves_no_placeholder"
+  ],
+  "to_check": [
+    "test_heading_underline_covers_wide_characters",
+    "test_literal_linebreak_tag_in_code_is_preserved"
+  ],
+  "undecided": [],
+  "dropped": []
+}

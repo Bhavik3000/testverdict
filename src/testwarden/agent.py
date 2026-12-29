@@ -17,7 +17,7 @@ from testwarden import suite
 from testwarden.backends import OutOfBudget
 from testwarden.changes import lines_of
 from testwarden.checks import assertion_texts, find_problems
-from testwarden.errors import TestwardenError
+from testwarden.errors import Stalled, TestwardenError
 from testwarden.evidence import Evidence
 from testwarden.model import BadAnswer, Fix, Model, TestCase, Trouble
 from testwarden.mutants import all_mutants, choose
@@ -122,6 +122,7 @@ class _Loop:
         self.weak: set[str] = set()  # had their one rewrite for not catching any fault
         self.proven: dict[str, str] = {}  # test name -> source that passed every check
         self.unchecked: set[str] = set()
+        self.hung_together = False
         self.set_aside: list[SetAside] = []
 
     def run(self) -> Outcome:
@@ -186,6 +187,16 @@ class _Loop:
             for name in names
             if run_tests(self.target, self.image, suite.only(self.code, [name]), alone).timed_out
         ]
+        if endless == names:
+            empty = run_tests(self.target, self.image, "def test_nothing():\n    pass\n", alone)
+            if empty.timed_out:
+                raise Stalled(
+                    "Even an empty test ran past the time limit, so the tests are not to blame. "
+                    "Check that Docker is responding and the computer didn't sleep, then try again."
+                )
+        if not endless and not self.hung_together:
+            self.hung_together = True  # it may have been a pause of the computer, so try once more
+            return
         # If none hangs alone, they hang together, and no single one can be blamed.
         for name in endless or names:
             self._put_aside(name, "undecided", "It did not finish within the time limit.")

@@ -1,0 +1,13 @@
+{
+  "hides_bug": [],
+  "found_bug": [
+    "test_float_to_url_avoids_scientific_notation"
+  ],
+  "to_check": [
+    "test_any_item_with_slash_is_not_part_isolating",
+    "test_float_to_url_rejects_int_too_large_for_float",
+    "test_float_unsigned_negative_zero_builds_matching_url"
+  ],
+  "undecided": [],
+  "dropped": []
+}

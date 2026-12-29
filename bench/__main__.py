@@ -13,6 +13,7 @@ import json
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -22,7 +23,7 @@ import anthropic
 from testwarden import report, sandbox
 from testwarden.agent import Settings, write_tests
 from testwarden.backends import ApiBackend, Backend, PlanBackend, Reply, Request
-from testwarden.errors import TestwardenError
+from testwarden.errors import Stalled, TestwardenError
 from testwarden.model import Model
 from testwarden.pricing import PRICES, Usage
 from testwarden.project import gather_context
@@ -148,6 +149,8 @@ def _run_one(
     outcome, problem = None, None
     try:
         outcome = write_tests(target, image, model, limits, settings, lambda s: print(f"  {s}"))
+    except Stalled:
+        raise  # not the agent's doing, so there is no result to keep
     except TestwardenError as error:
         problem = str(error)
     if model.cut_short:
@@ -230,34 +233,48 @@ def _score_bug(entry: Entry, folder: Path) -> dict[str, Any]:
             raise TestwardenError(f"{path} could not run on the fixed version.")
         return sorted({o.test for o in result.outcomes if o.status in ("failed", "error")})
 
-    flagged = sorted((folder / "possible_bug").glob("*.py"))
-    wrong = [path.stem for path in flagged if failing(path)]
+    def passing(fate: str) -> dict[str, bool]:
+        return {path.stem: not failing(path) for path in sorted((folder / fate).glob("*.py"))}
+
+    flagged = passing("possible_bug")
     return {
         # Kept tests that passed with the bug and fail without it: they expect the bug.
         "hides_bug": failing(folder / "kept.py"),
         # Reported tests that failed with the bug and pass without it: they found it.
-        "found_bug": [path.stem for path in flagged if path.stem not in wrong],
+        "found_bug": [name for name, passed in flagged.items() if passed],
         # The rest may be another real bug or a false alarm. A person has to look.
-        "to_check": wrong,
+        "to_check": [name for name, passed in flagged.items() if not passed],
+        # Tests that would have found the bug, but were not reported as one.
+        "undecided": [name for name, passed in passing("undecided").items() if passed],
+        "dropped": [name for name, passed in passing("dropped").items() if passed],
     }
 
 
 def _bug_table(args: argparse.Namespace) -> int:
-    print("| Bug | Kept | Found the bug | Hides the bug | Other reports |")
-    print("|---|---|---|---|---|")
-    totals = {"found_bug": 0, "hides_bug": 0}
+    print("| Bug | Tests kept | What happened to the bug | Other reports |")
+    print("|---|---|---|---|")
+    totals: Counter[str] = Counter()
     chosen = [e for e in entries(args.which) if (_folder(args.label, e) / "score.json").exists()]
     for entry in chosen:
         folder = _folder(args.label, entry)
         score = _load(folder / "score.json")
-        for key in totals:
-            totals[key] += bool(score[key])
-        found, hides = ("yes" if score[key] else "no" for key in ("found_bug", "hides_bug"))
+        fate = bug_fate(score)
+        totals[fate] += 1
         kept = _load(folder / "result.json")["kept"]
-        print(f"| {entry.name} | {kept} | {found} | {hides} | {len(score['to_check'])} |")
-    found, hides = (f"{count} of {len(chosen)}" for count in totals.values())
-    print(f"| **All** | | {found} | {hides} | |")
+        print(f"| {entry.name} | {kept} | {fate} | {len(score['to_check'])} |")
+    print("\n" + ", ".join(f"{fate}: {count} of {len(chosen)}" for fate, count in totals.items()))
     return 0
+
+
+def bug_fate(score: dict[str, Any]) -> str:
+    """The worst thing comes first: a test that expects the bug gives false confidence."""
+    fates = {
+        "hides_bug": "hidden",
+        "found_bug": "reported",
+        "undecided": "left to the user",
+        "dropped": "thrown away",
+    }
+    return next((fate for key, fate in fates.items() if score[key]), "not tested")
 
 
 def _table(args: argparse.Namespace) -> int:
