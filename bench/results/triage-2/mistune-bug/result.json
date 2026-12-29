@@ -1,0 +1,33 @@
+{
+  "entry": {
+    "name": "mistune-bug",
+    "set": "bugs",
+    "repo": "https://github.com/lepture/mistune",
+    "release": "fixed on 2026-10-18",
+    "commit": "b3aa5b95ca5fdee9b3d2f8f72a4c0d9b29f68af6",
+    "module": "src/mistune/renderers/rst.py",
+    "own_tests": "tests/test_renderers.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 15,
+  "recorded": 6,
+  "set_aside": {
+    "test_heading_underline_covers_wide_characters": "possible_bug",
+    "test_literal_linebreak_tag_in_code_is_preserved": "possible_bug",
+    "test_hard_line_break_in_block_text_leaves_no_placeholder": "possible_bug"
+  },
+  "coverage_before": 26.4,
+  "coverage": 98.4,
+  "requests": 2,
+  "tokens": 17400,
+  "list_price_usd": 0.1000645
+}

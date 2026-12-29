@@ -1,0 +1,34 @@
+{
+  "entry": {
+    "name": "sqlparse-utils",
+    "set": "modules",
+    "repo": "https://github.com/andialbrecht/sqlparse",
+    "release": "main branch, December 2026",
+    "commit": "7d5bbe37a381913c2e86c135833ce4329c642cd0",
+    "module": "sqlparse/utils.py",
+    "own_tests": "tests/test_utils.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 16,
+  "recorded": 6,
+  "set_aside": {
+    "test_remove_quotes_empty_string": "possible_bug",
+    "test_remove_quotes_keeps_lone_quote": "possible_bug",
+    "test_imt_instance_list_of_classes": "possible_bug",
+    "test_consume_advances_iterator": "dropped"
+  },
+  "coverage_before": 16.964285714285715,
+  "coverage": 99.10714285714286,
+  "requests": 3,
+  "tokens": 21135,
+  "list_price_usd": 0.12149280000000001
+}

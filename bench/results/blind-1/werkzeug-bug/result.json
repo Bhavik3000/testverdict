@@ -1,0 +1,34 @@
+{
+  "entry": {
+    "name": "werkzeug-bug",
+    "set": "bugs",
+    "repo": "https://github.com/pallets/werkzeug",
+    "release": "fixed on 2026-10-01",
+    "commit": "594452f6a4fe4de38a544962fbf04bfc9d37fbc2",
+    "module": "src/werkzeug/routing/converters.py",
+    "own_tests": "tests/test_routing.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": false,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 20,
+  "recorded": 1,
+  "set_aside": {
+    "test_any_item_with_slash_is_not_part_isolating": "dropped",
+    "test_float_to_url_avoids_scientific_notation": "dropped",
+    "test_float_to_url_rejects_int_too_large_for_float": "dropped",
+    "test_float_unsigned_negative_zero_builds_matching_url": "dropped"
+  },
+  "coverage_before": 29.375,
+  "coverage": 90.0,
+  "requests": 4,
+  "tokens": 54501,
+  "list_price_usd": 0.29416549999999997
+}

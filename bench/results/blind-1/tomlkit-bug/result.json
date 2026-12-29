@@ -1,0 +1,32 @@
+{
+  "entry": {
+    "name": "tomlkit-bug",
+    "set": "bugs",
+    "repo": "https://github.com/python-poetry/tomlkit",
+    "release": "fixed on 2026-12-04",
+    "commit": "cb9cb4c4a434463891592479e1c01cabe5d68e06",
+    "module": "tomlkit/_utils.py",
+    "own_tests": "tests/test_utils.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": false,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 17,
+  "recorded": 4,
+  "set_aside": {
+    "test_parse_rfc3339_rejects_date_without_four_digit_year": "dropped",
+    "test_parse_rfc3339_rejects_trailing_newline": "dropped"
+  },
+  "coverage_before": 22.608695652173914,
+  "coverage": 100.0,
+  "requests": 4,
+  "tokens": 30566,
+  "list_price_usd": 0.1634095
+}

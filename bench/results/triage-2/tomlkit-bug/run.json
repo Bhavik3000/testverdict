@@ -1,0 +1,125 @@
+{
+  "model": "claude-sonnet-5-6",
+  "billed": false,
+  "list_price_usd": 0.09355629999999998,
+  "material": "<file path=\"tests/conftest.py\" role=\"shared fixtures\">\nimport os\n\nfrom collections.abc import Callable\n\nimport pytest\n\n\n@pytest.fixture\ndef example() -> Callable[[str], str]:\n    def _example(name: str) -> str:\n        with open(\n            os.path.join(os.path.dirname(__file__), \"examples\", name + \".toml\"),\n            encoding=\"utf-8\",\n        ) as f:\n            return f.read()\n\n    return _example\n\n\n@pytest.fixture\ndef json_example() -> Callable[[str], str]:\n    def _example(name: str) -> str:\n        with open(\n            os.path.join(os.path.dirname(__file__), \"examples\", \"json\", name + \".json\"),\n            encoding=\"utf-8\",\n        ) as f:\n            return f.read()\n\n    return _example\n\n\n@pytest.fixture\ndef invalid_example() -> Callable[[str], str]:\n    def _example(name: str) -> str:\n        with open(\n            os.path.join(\n                os.path.dirname(__file__), \"examples\", \"invalid\", name + \".toml\"\n            ),\n            encoding=\"utf-8\",\n        ) as f:\n            return f.read()\n\n    return _example\n\n</file>\n\n<file path=\"tomlkit\\_utils.py\" role=\"module to test\">\nfrom __future__ import annotations\n\nimport re\n\nfrom collections.abc import Collection\nfrom collections.abc import Mapping\nfrom datetime import date\nfrom datetime import datetime\nfrom datetime import time\nfrom datetime import timedelta\nfrom datetime import timezone\nfrom typing import Any\n\nfrom tomlkit._compat import decode\n\n\nRFC_3339_LOOSE = re.compile(\n    \"^\"\n    r\"(?P<date>(?P<year>\\d{4})-(?P<month>\\d{2})-(?P<day>\\d{2}))?\"  # Date\n    \"(\"\n    \"(?P<sep>[Tt ])?\"  # Separator\n    r\"(?P<time>(?P<hour>\\d{2}):(?P<minute>\\d{2})(:(?P<second>\\d{2})(\\.(?P<fraction>[0-9]+))?)?)\"  # Time\n    r\"(?P<tz>([Zz])|([\\+\\-]([01][0-9]|2[0-3]):([0-5][0-9])))?\"  # Timezone\n    \")?\"\n    \"$\"\n)\n\nRFC_3339_DATETIME = re.compile(\n    \"^\"\n    r\"(?P<year>\\d{4})-(?P<month>0[1-9]|1[012])-(?P<day>0[1-9]|[12][0-9]|3[01])\"  # Date\n    \"[Tt ]\"  # Separator\n    r\"(?P<hour>[01][0-9]|2[0-3]):(?P<minute>[0-5][0-9])\"  # Time\n    r\"(:(?P<second>[0-5][0-9]|60)(\\.(?P<fraction>[0-9]+))?)?\"\n    r\"(?P<tz>([Zz])|([\\+\\-]([01][0-9]|2[0-3]):([0-5][0-9])))?\"  # Timezone\n    \"$\"\n)\n\nRFC_3339_DATE = re.compile(\"^([0-9]+)-(0[1-9]|1[012])-(0[1-9]|[12][0-9]|3[01])$\")\n\nRFC_3339_TIME = re.compile(\n    r\"^(?P<hour>[01][0-9]|2[0-3]):(?P<minute>[0-5][0-9])\"\n    r\"(:(?P<second>[0-5][0-9]|60)(\\.(?P<fraction>[0-9]+))?)?$\"\n)\n\n_utc = timezone(timedelta(), \"UTC\")\n\n\ndef parse_rfc3339(string: str) -> datetime | date | time:\n    m = RFC_3339_DATETIME.match(string)\n    if m:\n        year = int(m.group(\"year\"))\n        month = int(m.group(\"month\"))\n        day = int(m.group(\"day\"))\n        hour = int(m.group(\"hour\"))\n        minute = int(m.group(\"minute\"))\n        second = int(m.group(\"second\") or 0)\n        microsecond = 0\n\n        if m.group(\"fraction\"):\n            microsecond = int((f\"{m.group('fraction'):<06s}\")[:6])\n\n        if m.group(\"tz\"):\n            # Timezone\n            tz = m.group(\"tz\")\n            if tz.upper() == \"Z\":\n                tzinfo = _utc\n            else:\n                sign = tz[0]\n                hour_offset, minute_offset = map(int, tz[1:].split(\":\"))\n                offset = timedelta(seconds=hour_offset * 3600 + minute_offset * 60)\n                if sign == \"-\":\n                    offset = -offset\n\n                tzinfo = timezone(offset, tz)\n\n            return datetime(\n                year, month, day, hour, minute, second, microsecond, tzinfo=tzinfo\n            )\n        else:\n            return datetime(year, month, day, hour, minute, second, microsecond)\n\n    m = RFC_3339_DATE.match(string)\n    if m:\n        year = int(m.group(1))\n        month = int(m.group(2))\n        day = int(m.group(3))\n\n        return date(year, month, day)\n\n    m = RFC_3339_TIME.match(string)\n    if m:\n        hour = int(m.group(\"hour\"))\n        minute = int(m.group(\"minute\"))\n        second = int(m.group(\"second\") or 0)\n        microsecond = 0\n\n        if m.group(\"fraction\"):\n            microsecond = int((f\"{m.group('fraction'):<06s}\")[:6])\n\n        return time(hour, minute, second, microsecond)\n\n    raise ValueError(\"Invalid RFC 3339 string\")\n\n\n# https://toml.io/en/v1.0.0#string\nCONTROL_CHARS = frozenset(chr(c) for c in range(0x20)) | {chr(0x7F)}\n_escaped = {\n    \"b\": \"\\b\",\n    \"t\": \"\\t\",\n    \"n\": \"\\n\",\n    \"f\": \"\\f\",\n    \"r\": \"\\r\",\n    \"e\": \"\\x1b\",\n    '\"': '\"',\n    \"\\\\\": \"\\\\\",\n}\n_compact_escapes = {\n    # ``\\e`` is TOML 1.1 only; write ESC as ``\\u001b`` so TOML 1.0 parsers\n    # (e.g. ``tomllib``) can read the output.\n    **{v: f\"\\\\{k}\" for k, v in _escaped.items() if k != \"e\"},\n    '\"\"\"': '\"\"\\\\\"',\n}\n_basic_escapes = CONTROL_CHARS | {'\"', \"\\\\\"}\n\n\ndef validate_comment(comment: str, *, multiline: bool = False) -> None:\n    \"\"\"Reject forbidden controls, optionally allowing LF and CRLF line endings.\"\"\"\n    if not multiline and (\"\\n\" in comment or \"\\r\" in comment):\n        raise ValueError(\"Comment cannot contain line breaks\")\n    for char in comment.replace(\"\\r\\n\", \"\\n\"):\n        if char in CONTROL_CHARS and char not in \"\\t\\n\":\n            raise ValueError(f\"Comment cannot contain control character {char!r}\")\n\n\ndef _unicode_escape(seq: str) -> str:\n    return \"\".join(f\"\\\\u{ord(c):04x}\" for c in seq)\n\n\ndef _escape_match(match: re.Match[str]) -> str:\n    seq = match.group()\n    return _compact_escapes.get(seq) or _unicode_escape(seq)\n\n\ndef escape_string(s: str, escape_sequences: Collection[str] = _basic_escapes) -> str:\n    s = decode(s)\n\n    found_sequences = [seq for seq in escape_sequences if seq in s]\n    if not found_sequences:\n        # always return a plain str, also for str subclasses such as String\n        return str(s)\n\n    # Replace every sequence in a single left-to-right pass. Longer sequences\n    # come first so that '\"\"\"' is matched as a whole.\n    pattern = \"|\".join(\n        re.escape(seq) for seq in sorted(found_sequences, key=len, reverse=True)\n    )\n    return re.sub(pattern, _escape_match, s)\n\n\ndef merge_dicts(d1: dict[str, Any], d2: dict[str, Any]) -> None:\n    for k, v in d2.items():\n        if k in d1 and isinstance(d1[k], dict) and isinstance(v, Mapping):\n            merge_dicts(d1[k], dict(v))\n        elif k in d1 and type(d1[k]) is list and type(v) is list:\n            # AoT.value creates plain lists for each fragment. Arrays retain\n            # their Array wrapper and must keep the usual replacement behavior.\n            d1[k].extend(v)\n        else:\n            d1[k] = d2[k]\n\n</file>",
+  "requests": [
+    {
+      "step": "draft",
+      "task": "Write a pytest file for `tomlkit._utils`. It will be saved as tests/test_tomlkit__utils.py. Return the complete file in `code`, and one entry in `cases` for each test function.",
+      "answer": "{\"code\": \"from datetime import date\\nfrom datetime import datetime\\nfrom datetime import time\\nfrom datetime import timedelta\\n\\nimport pytest\\n\\nfrom tomlkit._utils import escape_string\\nfrom tomlkit._utils import merge_dicts\\nfrom tomlkit._utils import parse_rfc3339\\nfrom tomlkit._utils import validate_comment\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"string, expected\\\",\\n    [\\n        (\\\"1979-05-27T07:32:00\\\", datetime(1979, 5, 27, 7, 32)),\\n        (\\\"1979-05-27t07:32:09\\\", datetime(1979, 5, 27, 7, 32, 9)),\\n        (\\\"1979-05-27 07:32\\\", datetime(1979, 5, 27, 7, 32)),\\n        (\\\"1979-05-27T07:32:00.5\\\", datetime(1979, 5, 27, 7, 32, 0, 500000)),\\n        (\\\"1979-05-27T07:32:00.000001\\\", datetime(1979, 5, 27, 7, 32, 0, 1)),\\n        (\\\"1979-05-27T07:32:00.123456789\\\", datetime(1979, 5, 27, 7, 32, 0, 123456)),\\n        (\\\"1979-05-27\\\", date(1979, 5, 27)),\\n        (\\\"07:32:09\\\", time(7, 32, 9)),\\n        (\\\"23:59\\\", time(23, 59)),\\n        (\\\"00:00:00.05\\\", time(0, 0, 0, 50000)),\\n    ],\\n)\\ndef test_parse_rfc3339_naive_values(string, expected):\\n    result = parse_rfc3339(string)\\n\\n    assert type(result) is type(expected)\\n    assert result == expected\\n    if isinstance(result, datetime):\\n        assert result.tzinfo is None\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"suffix, offset, name\\\",\\n    [\\n        (\\\"Z\\\", timedelta(), \\\"UTC\\\"),\\n        (\\\"z\\\", timedelta(), \\\"UTC\\\"),\\n        (\\\"+05:30\\\", timedelta(hours=5, minutes=30), \\\"+05:30\\\"),\\n        (\\\"-07:45\\\", -timedelta(hours=7, minutes=45), \\\"-07:45\\\"),\\n    ],\\n)\\ndef test_parse_rfc3339_timezones(suffix, offset, name):\\n    result = parse_rfc3339(\\\"1979-05-27T07:32:00\\\" + suffix)\\n\\n    assert result.replace(tzinfo=None) == datetime(1979, 5, 27, 7, 32)\\n    assert result.utcoffset() == offset\\n    assert result.tzname() == name\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"string\\\",\\n    [\\n        \\\"\\\",\\n        \\\"not a date\\\",\\n        \\\"1979-13-01\\\",\\n        \\\"1979-02-30\\\",\\n        \\\"24:00:00\\\",\\n        \\\"07:60:00\\\",\\n        \\\"1979-05-27T07:32:00+24:00\\\",\\n        \\\"1979-05-27T\\\",\\n    ],\\n)\\ndef test_parse_rfc3339_rejects_invalid_strings(string):\\n    with pytest.raises(ValueError):\\n        parse_rfc3339(string)\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"string\\\",\\n    [\\n        \\\"1979-05-27\\\\n\\\",\\n        \\\"07:32:00\\\\n\\\",\\n        \\\"1979-05-27T07:32:00\\\\n\\\",\\n        \\\"79-05-27\\\",\\n        \\\"01979-05-27\\\",\\n        \\\"\\\\u0661\\\\u0669\\\\u0667\\\\u0669-05-27T07:32:00\\\",\\n    ],\\n)\\ndef test_parse_rfc3339_rejects_non_rfc3339_forms(string):\\n    with pytest.raises(ValueError):\\n        parse_rfc3339(string)\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"comment, multiline\\\",\\n    [\\n        (\\\"\\\", False),\\n        (\\\"plain\\\\ttext \\\\u00e9\\\", False),\\n        (\\\"one\\\\ntwo\\\", True),\\n        (\\\"one\\\\r\\\\ntwo\\\\r\\\\n\\\", True),\\n    ],\\n)\\ndef test_validate_comment_accepts_allowed_text(comment, multiline):\\n    assert validate_comment(comment, multiline=multiline) is None\\n\\n\\n@pytest.mark.parametrize(\\\"comment\\\", [\\\"a\\\\nb\\\", \\\"a\\\\rb\\\", \\\"a\\\\r\\\\nb\\\"])\\ndef test_validate_comment_rejects_line_breaks_by_default(comment):\\n    with pytest.raises(ValueError, match=\\\"line breaks\\\"):\\n        validate_comment(comment)\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"comment, multiline\\\",\\n    [\\n        (\\\"a\\\\x00b\\\", False),\\n        (\\\"a\\\\x1bb\\\", False),\\n        (\\\"a\\\\x7fb\\\", False),\\n        (\\\"a\\\\rb\\\", True),\\n        (\\\"a\\\\r\\\\r\\\\nb\\\", True),\\n        (\\\"ok\\\\nbad\\\\x0c\\\", True),\\n    ],\\n)\\ndef test_validate_comment_rejects_control_characters(comment, multiline):\\n    with pytest.raises(ValueError, match=\\\"control character\\\"):\\n        validate_comment(comment, multiline=multiline)\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"string, expected\\\",\\n    [\\n        (\\\"\\\", \\\"\\\"),\\n        (\\\"plain \\\\u00e9\\\", \\\"plain \\\\u00e9\\\"),\\n        ('say \\\"hi\\\"', 'say \\\\\\\\\\\"hi\\\\\\\\\\\"'),\\n        (\\\"a\\\\\\\\nb\\\", \\\"a\\\\\\\\\\\\\\\\nb\\\"),\\n        (\\\"\\\\b\\\\t\\\\n\\\\f\\\\r\\\", \\\"\\\\\\\\b\\\\\\\\t\\\\\\\\n\\\\\\\\f\\\\\\\\r\\\"),\\n        (\\\"\\\\x00\\\\x7f\\\", \\\"\\\\\\\\u0000\\\\\\\\u007f\\\"),\\n        (\\\"\\\\x1b\\\", \\\"\\\\\\\\u001b\\\"),\\n    ],\\n)\\ndef test_escape_string_default_sequences(string, expected):\\n    assert escape_string(string) == expected\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"string, sequences, expected\\\",\\n    [\\n        ('a\\\"\\\"\\\"b', ['\\\"', '\\\"\\\"\\\"'], 'a\\\"\\\"\\\\\\\\\\\"b'),\\n        ('a\\\"\\\"b', ['\\\"\\\"\\\"'], 'a\\\"\\\"b'),\\n        ('\\\"\\\\n\\\\\\\\', [\\\"\\\\\\\\\\\"], '\\\"\\\\n\\\\\\\\\\\\\\\\'),\\n    ],\\n)\\ndef test_escape_string_custom_sequences(string, sequences, expected):\\n    assert escape_string(string, sequences) == expected\\n\\n\\n@pytest.mark.parametrize(\\\"value\\\", [\\\"plain\\\", \\\"with\\\\nnewline\\\"])\\ndef test_escape_string_returns_plain_str_for_subclass(value):\\n    class Text(str):\\n        pass\\n\\n    result = escape_string(Text(value))\\n\\n    assert type(result) is str\\n\\n\\ndef test_merge_dicts_merges_nested_tables():\\n    d1 = {\\\"a\\\": {\\\"b\\\": {\\\"c\\\": 1}, \\\"keep\\\": 2}, \\\"x\\\": 1}\\n    d2 = {\\\"a\\\": {\\\"b\\\": {\\\"d\\\": 3}}, \\\"x\\\": 5, \\\"new\\\": 6}\\n\\n    merge_dicts(d1, d2)\\n\\n    assert d1 == {\\\"a\\\": {\\\"b\\\": {\\\"c\\\": 1, \\\"d\\\": 3}, \\\"keep\\\": 2}, \\\"x\\\": 5, \\\"new\\\": 6}\\n    assert d2 == {\\\"a\\\": {\\\"b\\\": {\\\"d\\\": 3}}, \\\"x\\\": 5, \\\"new\\\": 6}\\n\\n\\ndef test_merge_dicts_merges_non_dict_mapping():\\n    d1 = {\\\"a\\\": {\\\"b\\\": 1}}\\n\\n    merge_dicts(d1, {\\\"a\\\": MappingProxyType({\\\"c\\\": 2})})\\n\\n    assert d1 == {\\\"a\\\": {\\\"b\\\": 1, \\\"c\\\": 2}}\\n\\n\\ndef test_merge_dicts_extends_plain_lists():\\n    d1 = {\\\"t\\\": {\\\"aot\\\": [{\\\"a\\\": 1}]}}\\n\\n    merge_dicts(d1, {\\\"t\\\": {\\\"aot\\\": [{\\\"a\\\": 2}]}})\\n\\n    assert d1 == {\\\"t\\\": {\\\"aot\\\": [{\\\"a\\\": 1}, {\\\"a\\\": 2}]}}\\n\\n\\ndef test_merge_dicts_replaces_list_subclasses():\\n    class Wrapper(list):\\n        pass\\n\\n    replacement = Wrapper([2])\\n    d1 = {\\\"arr\\\": Wrapper([1])}\\n\\n    merge_dicts(d1, {\\\"arr\\\": replacement})\\n\\n    assert d1[\\\"arr\\\"] is replacement\\n    assert d1[\\\"arr\\\"] == [2]\\n\", \"cases\": [{\"name\": \"test_parse_rfc3339_naive_values\", \"basis\": \"signature\", \"evidence\": \"def parse_rfc3339(string: str) -> datetime | date | time:\"}, {\"name\": \"test_parse_rfc3339_timezones\", \"basis\": \"signature\", \"evidence\": \"def parse_rfc3339(string: str) -> datetime | date | time:\"}, {\"name\": \"test_parse_rfc3339_rejects_invalid_strings\", \"basis\": \"signature\", \"evidence\": \"raise ValueError(\\\"Invalid RFC 3339 string\\\")\"}, {\"name\": \"test_parse_rfc3339_rejects_non_rfc3339_forms\", \"basis\": \"signature\", \"evidence\": \"Invalid RFC 3339 string\"}, {\"name\": \"test_validate_comment_accepts_allowed_text\", \"basis\": \"docstring\", \"evidence\": \"optionally allowing LF and CRLF line endings.\"}, {\"name\": \"test_validate_comment_rejects_line_breaks_by_default\", \"basis\": \"signature\", \"evidence\": \"raise ValueError(\\\"Comment cannot contain line breaks\\\")\"}, {\"name\": \"test_validate_comment_rejects_control_characters\", \"basis\": \"docstring\", \"evidence\": \"Reject forbidden controls, optionally allowing LF and CRLF line endings.\"}, {\"name\": \"test_escape_string_default_sequences\", \"basis\": \"comment\", \"evidence\": \"write ESC as ``\\\\u001b`` so TOML 1.0 parsers\"}, {\"name\": \"test_escape_string_custom_sequences\", \"basis\": \"comment\", \"evidence\": \"Longer sequences\\n    # come first so that '\\\"\\\"\\\"' is matched as a whole.\"}, {\"name\": \"test_escape_string_returns_plain_str_for_subclass\", \"basis\": \"comment\", \"evidence\": \"always return a plain str, also for str subclasses such as String\"}, {\"name\": \"test_merge_dicts_merges_nested_tables\", \"basis\": \"signature\", \"evidence\": \"def merge_dicts(d1: dict[str, Any], d2: dict[str, Any]) -> None:\"}, {\"name\": \"test_merge_dicts_merges_non_dict_mapping\", \"basis\": \"current_behaviour\", \"evidence\": \"isinstance(v, Mapping)\"}, {\"name\": \"test_merge_dicts_extends_plain_lists\", \"basis\": \"comment\", \"evidence\": \"AoT.value creates plain lists for each fragment.\"}, {\"name\": \"test_merge_dicts_replaces_list_subclasses\", \"basis\": \"comment\", \"evidence\": \"Arrays retain\\n            # their Array wrapper and must keep the usual replacement behavior.\"}]}",
+      "stop_reason": "end_turn",
+      "usage": {
+        "input_tokens": 2,
+        "output_tokens": 4966,
+        "cache_write_tokens": 395,
+        "cache_read_tokens": 4271
+      },
+      "list_price_usd": 0.05167109999999999
+    },
+    {
+      "step": "triage",
+      "task": "These tests failed. For each one, decide whether the test is wrong or the module is.\n\nJudge only by what the module is meant to do: docstrings, comments, signatures, documentation, and how other code uses it. What the code does now is not evidence of what it should do, because the question is whether the code is right.\n\n- \"code_wrong\": the evidence supports what the test expects.\n- \"test_wrong\": the evidence contradicts what the test expects, or the test itself is broken, for example by a bad setup or a wrong call.\n- \"unclear\": there is no evidence either way.\n\nIn `quote`, copy the exact words that settle it from the files above. Leave it empty if there are none.\n\n<test name=\"test_parse_rfc3339_rejects_non_rfc3339_forms\">\n@pytest.mark.parametrize(\n    \"string\",\n    [\n        \"1979-05-27\\n\",\n        \"07:32:00\\n\",\n        \"1979-05-27T07:32:00\\n\",\n        \"79-05-27\",\n        \"01979-05-27\",\n        \"\\u0661\\u0669\\u0667\\u0669-05-27T07:32:00\",\n    ],\n)\ndef test_parse_rfc3339_rejects_non_rfc3339_forms(string):\n    with pytest.raises(ValueError):\n        parse_rfc3339(string)\n\n<basis>current_behaviour: </basis>\n<problem>\ntests/test_tomlkit__utils.py:85: in test_parse_rfc3339_rejects_non_rfc3339_forms\n    with pytest.raises(ValueError):\n         ^^^^^^^^^^^^^^^^^^^^^^^^^\nE   Failed: DID NOT RAISE ValueError\n</problem>\n</test>",
+      "answer": "{\"verdicts\": [{\"name\": \"test_parse_rfc3339_rejects_non_rfc3339_forms\", \"verdict\": \"code_wrong\", \"quote\": \"raise ValueError(\\\"Invalid RFC 3339 string\\\")\", \"reason\": \"The function is named parse_rfc3339 and rejects bad input with this error, so it is meant to raise ValueError for strings that are not RFC 3339. None of the listed inputs is valid RFC 3339: they have a trailing newline, a year that isn't four digits, or non-ASCII digits. The patterns let some of these through: `$` also matches before a final newline, RFC_3339_DATE accepts `[0-9]+` for the year, and `\\\\d` matches non-ASCII digits. The output doesn't say which parameter failed, but the expectation holds for every one of them. The test's \\\"current_behaviour\\\" label is wrong, since it expects behaviour the code does not have.\"}]}",
+      "stop_reason": "end_turn",
+      "usage": {
+        "input_tokens": 2,
+        "output_tokens": 737,
+        "cache_write_tokens": 4077,
+        "cache_read_tokens": 1079
+      },
+      "list_price_usd": 0.0237899
+    },
+    {
+      "step": "repair",
+      "task": "Rewrite these tests to fix the problem given for each one.\n\nReturn each test as a complete function with the same name, including its decorators. List any import lines it newly needs in `imports`. Keep what the test sets out to check: do not remove assertions or loosen them. An expected value may change only to one that the quoted evidence supports, unless the test's basis is \"current_behaviour\".\n\n<test name=\"test_merge_dicts_merges_non_dict_mapping\">\ndef test_merge_dicts_merges_non_dict_mapping():\n    d1 = {\"a\": {\"b\": 1}}\n\n    merge_dicts(d1, {\"a\": MappingProxyType({\"c\": 2})})\n\n    assert d1 == {\"a\": {\"b\": 1, \"c\": 2}}\n\n<basis>current_behaviour: </basis>\n<problem>\ntests/test_tomlkit__utils.py:175: in test_merge_dicts_merges_non_dict_mapping\n    merge_dicts(d1, {\"a\": MappingProxyType({\"c\": 2})})\n                          ^^^^^^^^^^^^^^^^\nE   NameError: name 'MappingProxyType' is not defined\n</problem>\n</test>",
+      "answer": "{\"fixes\": [{\"name\": \"test_merge_dicts_merges_non_dict_mapping\", \"code\": \"def test_merge_dicts_merges_non_dict_mapping():\\n    d1 = {\\\"a\\\": {\\\"b\\\": 1}}\\n\\n    merge_dicts(d1, {\\\"a\\\": MappingProxyType({\\\"c\\\": 2})})\\n\\n    assert d1 == {\\\"a\\\": {\\\"b\\\": 1, \\\"c\\\": 2}}\", \"imports\": [\"from types import MappingProxyType\"], \"basis\": \"current_behaviour\", \"evidence\": \"\"}]}",
+      "stop_reason": "end_turn",
+      "usage": {
+        "input_tokens": 2,
+        "output_tokens": 236,
+        "cache_write_tokens": 3905,
+        "cache_read_tokens": 1113
+      },
+      "list_price_usd": 0.0180953
+    }
+  ],
+  "kept": [
+    {
+      "name": "test_parse_rfc3339_naive_values",
+      "basis": "signature",
+      "evidence": "def parse_rfc3339(string: str) -> datetime | date | time:"
+    },
+    {
+      "name": "test_parse_rfc3339_timezones",
+      "basis": "signature",
+      "evidence": "def parse_rfc3339(string: str) -> datetime | date | time:"
+    },
+    {
+      "name": "test_parse_rfc3339_rejects_invalid_strings",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_validate_comment_accepts_allowed_text",
+      "basis": "docstring",
+      "evidence": "optionally allowing LF and CRLF line endings."
+    },
+    {
+      "name": "test_validate_comment_rejects_line_breaks_by_default",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_validate_comment_rejects_control_characters",
+      "basis": "docstring",
+      "evidence": "Reject forbidden controls, optionally allowing LF and CRLF line endings."
+    },
+    {
+      "name": "test_escape_string_default_sequences",
+      "basis": "comment",
+      "evidence": "write ESC as ``\\u001b`` so TOML 1.0 parsers"
+    },
+    {
+      "name": "test_escape_string_custom_sequences",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_escape_string_returns_plain_str_for_subclass",
+      "basis": "comment",
+      "evidence": "always return a plain str, also for str subclasses such as String"
+    },
+    {
+      "name": "test_merge_dicts_merges_nested_tables",
+      "basis": "signature",
+      "evidence": "def merge_dicts(d1: dict[str, Any], d2: dict[str, Any]) -> None:"
+    },
+    {
+      "name": "test_merge_dicts_merges_non_dict_mapping",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_merge_dicts_extends_plain_lists",
+      "basis": "comment",
+      "evidence": "AoT.value creates plain lists for each fragment."
+    },
+    {
+      "name": "test_merge_dicts_replaces_list_subclasses",
+      "basis": "current_behaviour",
+      "evidence": ""
+    }
+  ],
+  "unchecked": [],
+  "set_aside": [
+    {
+      "name": "test_parse_rfc3339_rejects_non_rfc3339_forms",
+      "fate": "undecided",
+      "reason": "The function is named parse_rfc3339 and rejects bad input with this error, so it is meant to raise ValueError for strings that are not RFC 3339. None of the listed inputs is valid RFC 3339: they have a trailing newline, a year that isn't four digits, or non-ASCII digits. The patterns let some of these through: `$` also matches before a final newline, RFC_3339_DATE accepts `[0-9]+` for the year, and `\\d` matches non-ASCII digits. The output doesn't say which parameter failed, but the expectation holds for every one of them. The test's \"current_behaviour\" label is wrong, since it expects behaviour the code does not have. (The model's quote is not in your files.)",
+      "code": "from datetime import date\nfrom datetime import datetime\nfrom datetime import time\nfrom datetime import timedelta\n\nimport pytest\n\nfrom tomlkit._utils import escape_string\nfrom tomlkit._utils import merge_dicts\nfrom tomlkit._utils import parse_rfc3339\nfrom tomlkit._utils import validate_comment\n\n\n@pytest.mark.parametrize(\n    \"string\",\n    [\n        \"1979-05-27\\n\",\n        \"07:32:00\\n\",\n        \"1979-05-27T07:32:00\\n\",\n        \"79-05-27\",\n        \"01979-05-27\",\n        \"\\u0661\\u0669\\u0667\\u0669-05-27T07:32:00\",\n    ],\n)\ndef test_parse_rfc3339_rejects_non_rfc3339_forms(string):\n    with pytest.raises(ValueError):\n        parse_rfc3339(string)\n",
+      "quote": "",
+      "failure": "tests/test_tomlkit__utils.py:85: in test_parse_rfc3339_rejects_non_rfc3339_forms\n    with pytest.raises(ValueError):\n         ^^^^^^^^^^^^^^^^^^^^^^^^^\nE   Failed: DID NOT RAISE ValueError"
+    }
+  ]
+}

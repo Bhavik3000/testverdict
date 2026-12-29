@@ -1,0 +1,32 @@
+{
+  "entry": {
+    "name": "click-formatting",
+    "set": "modules",
+    "repo": "https://github.com/pallets/click",
+    "release": "main branch, December 2026",
+    "commit": "fb0a8e1a6283e5267478120a6cc0a01909fff3b0",
+    "module": "src/click/formatting.py",
+    "own_tests": "tests/test_formatting.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 18,
+  "recorded": 3,
+  "set_aside": {
+    "test_write_dl_nested_respects_width": "possible_bug",
+    "test_wrap_text_single_empty_line_does_not_split_paragraphs": "undecided"
+  },
+  "coverage_before": 15.075376884422111,
+  "coverage": 98.99497487437186,
+  "requests": 9,
+  "tokens": 72679,
+  "list_price_usd": 0.3538042
+}

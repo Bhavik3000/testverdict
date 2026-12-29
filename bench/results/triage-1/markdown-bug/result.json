@@ -1,0 +1,33 @@
+{
+  "entry": {
+    "name": "markdown-bug",
+    "set": "bugs",
+    "repo": "https://github.com/Python-Markdown/markdown",
+    "release": "fixed on 2026-11-28",
+    "commit": "6c359afebabad18c6c4cc54b92f3c9787f2b19cc",
+    "module": "markdown/extensions/fenced_code.py",
+    "own_tests": "tests/test_syntax/extensions/test_fenced_code.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 13,
+  "recorded": 7,
+  "set_aside": {
+    "test_hl_lines_key_value_keeps_written_value_with_attr_list": "undecided",
+    "test_boolean_key_value_renders_with_attr_list": "undecided",
+    "test_codehilite_accepts_style_key_value": "undecided"
+  },
+  "coverage_before": 12.92517006802721,
+  "coverage": 96.59863945578232,
+  "requests": 2,
+  "tokens": 21662,
+  "list_price_usd": 0.13690950000000002
+}

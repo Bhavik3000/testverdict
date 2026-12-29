@@ -1,0 +1,31 @@
+{
+  "entry": {
+    "name": "click-bug",
+    "set": "bugs",
+    "repo": "https://github.com/pallets/click",
+    "release": "fixed on 2026-05-16",
+    "commit": "0551bf53588ae87f462d336f24f853a156fefe3a",
+    "module": "src/click/formatting.py",
+    "own_tests": "tests/test_formatting.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": false,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 20,
+  "recorded": 3,
+  "set_aside": {
+    "test_write_dl_indented_lines_stay_within_width": "dropped"
+  },
+  "coverage_before": 13.756613756613756,
+  "coverage": 96.29629629629629,
+  "requests": 5,
+  "tokens": 40607,
+  "list_price_usd": 0.17952660000000004
+}

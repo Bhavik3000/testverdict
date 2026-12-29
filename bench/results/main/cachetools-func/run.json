@@ -1,0 +1,130 @@
+{
+  "model": "claude-sonnet-5-6",
+  "billed": false,
+  "list_price_usd": 0.1083948,
+  "material": "<file path=\"src\\cachetools\\func.py\" role=\"module to test\">\n\"\"\"`functools.lru_cache` compatible memoizing function decorators.\"\"\"\n\n__all__ = (\"fifo_cache\", \"lfu_cache\", \"lru_cache\", \"rr_cache\", \"ttl_cache\")\n\nimport math\nimport random\nimport time\nfrom threading import Condition, RLock\n\nfrom . import FIFOCache, LFUCache, LRUCache, RRCache, TTLCache, cached, keys\n\n\nclass _UnboundTTLCache(TTLCache):\n    def __init__(self, ttl, timer):\n        TTLCache.__init__(self, math.inf, ttl, timer)\n\n    @property\n    def maxsize(self):  # type: ignore\n        return None\n\n\ndef _cache(cache, maxsize, typed):\n    def decorator(func):\n        # Like functools.lru_cache, this has to be thread-safe.  Using\n        # a condition variable also prevents cache stampedes.  Passing\n        # its lock separately skips the Python-level __enter__() and\n        # __exit__() methods of Condition on every call.\n        key = keys.typedkey if typed else keys.hashkey\n        lock = RLock()\n        wrapper = cached(\n            cache=cache, key=key, lock=lock, condition=Condition(lock), info=True\n        )(func)\n        wrapper.cache_parameters = lambda: {\"maxsize\": maxsize, \"typed\": typed}  # type: ignore\n        return wrapper\n\n    return decorator\n\n\ndef fifo_cache(maxsize=128, typed=False):\n    \"\"\"Decorator to wrap a function with a memoizing callable that saves\n    up to `maxsize` results based on a First In First Out (FIFO)\n    algorithm.\n\n    \"\"\"\n    if maxsize is None:\n        return _cache({}, None, typed)\n    elif callable(maxsize):\n        return _cache(FIFOCache(128), 128, typed)(maxsize)\n    else:\n        return _cache(FIFOCache(maxsize), maxsize, typed)\n\n\ndef lfu_cache(maxsize=128, typed=False):\n    \"\"\"Decorator to wrap a function with a memoizing callable that saves\n    up to `maxsize` results based on a Least Frequently Used (LFU)\n    algorithm.\n\n    \"\"\"\n    if maxsize is None:\n        return _cache({}, None, typed)\n    elif callable(maxsize):\n        return _cache(LFUCache(128), 128, typed)(maxsize)\n    else:\n        return _cache(LFUCache(maxsize), maxsize, typed)\n\n\ndef lru_cache(maxsize=128, typed=False):\n    \"\"\"Decorator to wrap a function with a memoizing callable that saves\n    up to `maxsize` results based on a Least Recently Used (LRU)\n    algorithm.\n\n    \"\"\"\n    if maxsize is None:\n        return _cache({}, None, typed)\n    elif callable(maxsize):\n        return _cache(LRUCache(128), 128, typed)(maxsize)\n    else:\n        return _cache(LRUCache(maxsize), maxsize, typed)\n\n\ndef rr_cache(maxsize=128, choice=random.choice, typed=False):\n    \"\"\"Decorator to wrap a function with a memoizing callable that saves\n    up to `maxsize` results based on a Random Replacement (RR)\n    algorithm.\n\n    \"\"\"\n    if maxsize is None:\n        return _cache({}, None, typed)\n    elif callable(maxsize):\n        return _cache(RRCache(128, choice), 128, typed)(maxsize)\n    else:\n        return _cache(RRCache(maxsize, choice), maxsize, typed)\n\n\ndef ttl_cache(maxsize=128, ttl=600, timer=time.monotonic, typed=False):\n    \"\"\"Decorator to wrap a function with a memoizing callable that saves\n    up to `maxsize` results based on a Least Recently Used (LRU)\n    algorithm with a per-item time-to-live (TTL) value.\n\n    \"\"\"\n    if maxsize is None:\n        return _cache(_UnboundTTLCache(ttl, timer), None, typed)\n    elif callable(maxsize):\n        return _cache(TTLCache(128, ttl, timer), 128, typed)(maxsize)\n    else:\n        return _cache(TTLCache(maxsize, ttl, timer), maxsize, typed)\n\n</file>",
+  "requests": [
+    {
+      "step": "draft",
+      "task": "Write a pytest file for `cachetools.func`. It will be saved as tests/test_cachetools_func.py. Return the complete file in `code`, and one entry in `cases` for each test function.",
+      "answer": "{\"code\": \"import pytest\\n\\nfrom cachetools import func\\n\\nDECORATORS = [\\n    func.fifo_cache,\\n    func.lfu_cache,\\n    func.lru_cache,\\n    func.rr_cache,\\n    func.ttl_cache,\\n]\\n\\n\\ndef recording(decorator):\\n    \\\"\\\"\\\"Return a decorated identity function and the list of real calls.\\\"\\\"\\\"\\n    calls = []\\n\\n    @decorator\\n    def identity(*args, **kwargs):\\n        calls.append(args[0] if args else kwargs)\\n        return args[0] if args else kwargs\\n\\n    return identity, calls\\n\\n\\nclass FakeTimer:\\n    def __init__(self):\\n        self.now = 0\\n\\n    def __call__(self):\\n        return self.now\\n\\n\\n@pytest.mark.parametrize(\\\"decorator\\\", DECORATORS)\\ndef test_repeated_call_is_memoized(decorator):\\n    cached_func, calls = recording(decorator(maxsize=4))\\n\\n    assert cached_func(1) == 1\\n    assert cached_func(1) == 1\\n\\n    assert calls == [1]\\n    info = cached_func.cache_info()\\n    assert (info.hits, info.misses, info.maxsize, info.currsize) == (1, 1, 4, 1)\\n\\n\\n@pytest.mark.parametrize(\\\"decorator\\\", DECORATORS)\\n@pytest.mark.parametrize(\\\"bare\\\", [True, False])\\ndef test_default_maxsize_is_128(decorator, bare):\\n    cached_func, _ = recording(decorator if bare else decorator())\\n\\n    for i in range(129):\\n        assert cached_func(i) == i\\n\\n    assert cached_func.cache_parameters() == {\\\"maxsize\\\": 128, \\\"typed\\\": False}\\n    assert cached_func.cache_info().maxsize == 128\\n    assert cached_func.cache_info().currsize == 128\\n\\n\\n@pytest.mark.parametrize(\\\"decorator\\\", DECORATORS)\\ndef test_maxsize_none_is_unbounded(decorator):\\n    cached_func, calls = recording(decorator(maxsize=None))\\n\\n    for _ in range(2):\\n        for i in range(200):\\n            assert cached_func(i) == i\\n\\n    assert calls == list(range(200))\\n    assert cached_func.cache_parameters() == {\\\"maxsize\\\": None, \\\"typed\\\": False}\\n    assert cached_func.cache_info().maxsize is None\\n    assert cached_func.cache_info().currsize == 200\\n\\n\\n@pytest.mark.parametrize(\\\"decorator\\\", DECORATORS)\\ndef test_maxsize_zero_stores_nothing(decorator):\\n    cached_func, calls = recording(decorator(maxsize=0))\\n\\n    assert cached_func(1) == 1\\n    assert cached_func(1) == 1\\n\\n    assert calls == [1, 1]\\n    assert cached_func.cache_info().currsize == 0\\n\\n\\n@pytest.mark.parametrize(\\\"decorator\\\", DECORATORS)\\n@pytest.mark.parametrize(\\\"maxsize\\\", [4, None])\\ndef test_reused_decorator_keeps_functions_separate(decorator, maxsize):\\n    memoize = decorator(maxsize=maxsize)\\n\\n    @memoize\\n    def double(x):\\n        return x * 2\\n\\n    @memoize\\n    def negate(x):\\n        return -x\\n\\n    assert double(3) == 6\\n    assert negate(3) == -3\\n\\n\\n@pytest.mark.parametrize(\\\"decorator\\\", DECORATORS)\\ndef test_typed_true_separates_argument_types(decorator):\\n    cached_func, _ = recording(decorator(typed=True))\\n\\n    assert type(cached_func(1)) is int\\n    assert type(cached_func(1.0)) is float\\n    assert cached_func.cache_info().misses == 2\\n    assert cached_func.cache_parameters() == {\\\"maxsize\\\": 128, \\\"typed\\\": True}\\n\\n\\n@pytest.mark.parametrize(\\\"decorator\\\", DECORATORS)\\ndef test_untyped_shares_equal_arguments(decorator):\\n    cached_func, _ = recording(decorator())\\n\\n    cached_func(\\\"x\\\", 1)\\n    cached_func(\\\"x\\\", 1.0)\\n\\n    assert cached_func.cache_info().hits == 1\\n    assert cached_func.cache_info().misses == 1\\n\\n\\n@pytest.mark.parametrize(\\\"decorator\\\", DECORATORS)\\ndef test_cache_clear_discards_results_and_statistics(decorator):\\n    cached_func, calls = recording(decorator())\\n    cached_func(1)\\n    cached_func(1)\\n\\n    cached_func.cache_clear()\\n\\n    info = cached_func.cache_info()\\n    assert (info.hits, info.misses, info.currsize) == (0, 0, 0)\\n    cached_func(1)\\n    assert calls == [1, 1]\\n\\n\\n@pytest.mark.parametrize(\\\"decorator\\\", DECORATORS)\\ndef test_exceptions_are_not_cached(decorator):\\n    attempts = []\\n\\n    @decorator()\\n    def flaky(x):\\n        attempts.append(x)\\n        if len(attempts) == 1:\\n            raise KeyError(\\\"first attempt\\\")\\n        return x\\n\\n    with pytest.raises(KeyError, match=\\\"first attempt\\\"):\\n        flaky(1)\\n\\n    assert flaky(1) == 1\\n    assert attempts == [1, 1]\\n\\n\\n@pytest.mark.parametrize(\\\"decorator\\\", DECORATORS)\\ndef test_unhashable_argument_raises_type_error(decorator):\\n    cached_func, calls = recording(decorator())\\n\\n    with pytest.raises(TypeError):\\n        cached_func([1])\\n\\n    assert calls == []\\n\\n\\n@pytest.mark.parametrize(\\\"decorator\\\", DECORATORS)\\ndef test_wrapper_preserves_function_metadata(decorator):\\n    def documented(x):\\n        \\\"\\\"\\\"Documented function.\\\"\\\"\\\"\\n        return x\\n\\n    wrapper = decorator()(documented)\\n\\n    assert wrapper.__name__ == \\\"documented\\\"\\n    assert wrapper.__doc__ == \\\"Documented function.\\\"\\n    assert wrapper.__wrapped__ is documented\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"decorator, accesses, kept, evicted\\\",\\n    [\\n        (func.fifo_cache, [1, 2, 1, 3], [2, 3], 1),\\n        (func.lru_cache, [1, 2, 1, 3], [1, 3], 2),\\n        (func.lfu_cache, [1, 1, 2, 3], [1, 3], 2),\\n        (func.ttl_cache, [1, 2, 1, 3], [1, 3], 2),\\n    ],\\n)\\ndef test_eviction_policy(decorator, accesses, kept, evicted):\\n    cached_func, calls = recording(decorator(maxsize=2))\\n    for value in accesses:\\n        cached_func(value)\\n\\n    calls.clear()\\n    for value in kept:\\n        cached_func(value)\\n    assert calls == []\\n\\n    cached_func(evicted)\\n    assert calls == [evicted]\\n\\n\\ndef test_rr_cache_evicts_the_key_returned_by_choice():\\n    def choose_two(candidates):\\n        return next(key for key in candidates if key == (2,))\\n\\n    cached_func, calls = recording(func.rr_cache(maxsize=2, choice=choose_two))\\n    for value in [1, 2, 3]:\\n        cached_func(value)\\n\\n    calls.clear()\\n    cached_func(1)\\n    cached_func(3)\\n    assert calls == []\\n\\n    cached_func(2)\\n    assert calls == [2]\\n\\n\\n@pytest.mark.parametrize(\\\"maxsize\\\", [4, None])\\ndef test_ttl_cache_expires_each_item_separately(maxsize):\\n    timer = FakeTimer()\\n    cached_func, calls = recording(\\n        func.ttl_cache(maxsize=maxsize, ttl=10, timer=timer)\\n    )\\n    cached_func(1)\\n    timer.now = 5\\n    cached_func(2)\\n    timer.now = 9\\n    cached_func(1)\\n    assert calls == [1, 2]\\n\\n    timer.now = 11\\n    cached_func(2)\\n    cached_func(1)\\n    assert calls == [1, 2, 1]\\n\\n\\ndef test_ttl_cache_default_ttl_is_600():\\n    timer = FakeTimer()\\n    cached_func, calls = recording(func.ttl_cache(timer=timer))\\n    cached_func(1)\\n\\n    timer.now = 599\\n    cached_func(1)\\n    assert calls == [1]\\n\\n    timer.now = 601\\n    cached_func(1)\\n    assert calls == [1, 1]\\n\", \"cases\": [{\"name\": \"test_repeated_call_is_memoized\", \"basis\": \"docstring\", \"evidence\": \"wrap a function with a memoizing callable that saves\"}, {\"name\": \"test_default_maxsize_is_128\", \"basis\": \"signature\", \"evidence\": \"def lru_cache(maxsize=128, typed=False):\"}, {\"name\": \"test_maxsize_none_is_unbounded\", \"basis\": \"docstring\", \"evidence\": \"`functools.lru_cache` compatible memoizing function decorators.\"}, {\"name\": \"test_maxsize_zero_stores_nothing\", \"basis\": \"docstring\", \"evidence\": \"saves\\n    up to `maxsize` results\"}, {\"name\": \"test_reused_decorator_keeps_functions_separate\", \"basis\": \"docstring\", \"evidence\": \"`functools.lru_cache` compatible memoizing function decorators.\"}, {\"name\": \"test_typed_true_separates_argument_types\", \"basis\": \"docstring\", \"evidence\": \"`functools.lru_cache` compatible memoizing function decorators.\"}, {\"name\": \"test_untyped_shares_equal_arguments\", \"basis\": \"current_behaviour\", \"evidence\": \"key = keys.typedkey if typed else keys.hashkey\"}, {\"name\": \"test_cache_clear_discards_results_and_statistics\", \"basis\": \"docstring\", \"evidence\": \"`functools.lru_cache` compatible memoizing function decorators.\"}, {\"name\": \"test_exceptions_are_not_cached\", \"basis\": \"docstring\", \"evidence\": \"`functools.lru_cache` compatible memoizing function decorators.\"}, {\"name\": \"test_unhashable_argument_raises_type_error\", \"basis\": \"docstring\", \"evidence\": \"`functools.lru_cache` compatible memoizing function decorators.\"}, {\"name\": \"test_wrapper_preserves_function_metadata\", \"basis\": \"docstring\", \"evidence\": \"`functools.lru_cache` compatible memoizing function decorators.\"}, {\"name\": \"test_eviction_policy\", \"basis\": \"docstring\", \"evidence\": \"based on a First In First Out (FIFO)\\n    algorithm.\"}, {\"name\": \"test_rr_cache_evicts_the_key_returned_by_choice\", \"basis\": \"signature\", \"evidence\": \"def rr_cache(maxsize=128, choice=random.choice, typed=False):\"}, {\"name\": \"test_ttl_cache_expires_each_item_separately\", \"basis\": \"docstring\", \"evidence\": \"algorithm with a per-item time-to-live (TTL) value.\"}, {\"name\": \"test_ttl_cache_default_ttl_is_600\", \"basis\": \"signature\", \"evidence\": \"def ttl_cache(maxsize=128, ttl=600, timer=time.monotonic, typed=False):\"}]}",
+      "stop_reason": "end_turn",
+      "usage": {
+        "input_tokens": 2,
+        "output_tokens": 5710,
+        "cache_write_tokens": 2143,
+        "cache_read_tokens": 1076
+      },
+      "list_price_usd": 0.0657836
+    },
+    {
+      "step": "triage",
+      "task": "These tests failed. For each one, decide whether the test is wrong or the module is.\n\nJudge only by what the module is meant to do: docstrings, comments, signatures, documentation, and how other code uses it. What the code does now is not evidence of what it should do, because the question is whether the code is right.\n\n- \"code_wrong\": the evidence supports what the test expects.\n- \"test_wrong\": the evidence contradicts what the test expects, or the test itself is broken, for example by a bad setup or a wrong call.\n- \"unclear\": there is no evidence either way.\n\nIn `quote`, copy the exact words that settle it from the files above. Leave it empty if there are none.\n\n<test name=\"test_reused_decorator_keeps_functions_separate\">\n@pytest.mark.parametrize(\"decorator\", DECORATORS)\n@pytest.mark.parametrize(\"maxsize\", [4, None])\ndef test_reused_decorator_keeps_functions_separate(decorator, maxsize):\n    memoize = decorator(maxsize=maxsize)\n\n    @memoize\n    def double(x):\n        return x * 2\n\n    @memoize\n    def negate(x):\n        return -x\n\n    assert double(3) == 6\n    assert negate(3) == -3\n\n<basis>docstring: `functools.lru_cache` compatible memoizing function decorators.</basis>\n<problem>\ntests/test_cachetools_func.py:98: in test_reused_decorator_keeps_functions_separate\n    assert negate(3) == -3\nE   assert 6 == -3\nE    +  where 6 = <cached <function test_reused_decorator_keeps_functions_separate.<locals>.negate at 0x74def7571bc0>>(3)\n</problem>\n</test>\n\n<test name=\"test_rr_cache_evicts_the_key_returned_by_choice\">\ndef test_rr_cache_evicts_the_key_returned_by_choice():\n    def choose_two(candidates):\n        return next(key for key in candidates if key == (2,))\n\n    cached_func, calls = recording(func.rr_cache(maxsize=2, choice=choose_two))\n    for value in [1, 2, 3]:\n        cached_func(value)\n\n    calls.clear()\n    cached_func(1)\n    cached_func(3)\n    assert calls == []\n\n    cached_func(2)\n    assert calls == [2]\n\n<basis>signature: def rr_cache(maxsize=128, choice=random.choice, typed=False):</basis>\n<problem>\ntests/test_cachetools_func.py:213: in test_rr_cache_evicts_the_key_returned_by_choice\n    cached_func(2)\nsrc/cachetools/_decorator.py:223: in __call__\n    cache[key] = val\n    ^^^^^^^^^^\nsrc/cachetools/__init__.py:411: in __setitem__\n    cache_setitem(self, key, value)\nsrc/cachetools/__init__.py:71: in __setitem__\n    self.popitem()\nsrc/cachetools/__init__.py:430: in popitem\n    key = self.__choice(keys)\n          ^^^^^^^^^^^^^^^^^^^\ntests/test_cachetools_func.py:202: in choose_two\n    return next(key for key in candidates if key == (2,))\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   StopIteration\n</problem>\n</test>",
+      "answer": "{\"verdicts\": [{\"name\": \"test_reused_decorator_keeps_functions_separate\", \"verdict\": \"code_wrong\", \"quote\": \"`functools.lru_cache` compatible memoizing function decorators.\", \"reason\": \"With functools.lru_cache, one configured decorator applied to two functions gives each its own cache. Here `_cache` receives a single cache object (`{}` or e.g. `LRUCache(maxsize)`) that every decorated function shares. The keys don't include the function, so `negate(3)` returns `double(3)`'s cached 6.\"}, {\"name\": \"test_rr_cache_evicts_the_key_returned_by_choice\", \"verdict\": \"test_wrong\", \"quote\": \"up to `maxsize` results based on a Random Replacement (RR)\", \"reason\": \"The test's `choose_two` assumes key (2,) is always a candidate. The first eviction removes it, leaving (1,) and (3,). The final `cached_func(2)` is then a miss on a full cache, so `choice` is correctly called again. `next()` finds no match and raises StopIteration. The test setup is broken; `choice` should fall back to another candidate when (2,) is absent.\"}]}",
+      "stop_reason": "end_turn",
+      "usage": {
+        "input_tokens": 2,
+        "output_tokens": 1113,
+        "cache_write_tokens": 3202,
+        "cache_read_tokens": 1079
+      },
+      "list_price_usd": 0.0240499
+    },
+    {
+      "step": "repair",
+      "task": "Rewrite these tests to fix the problem given for each one.\n\nReturn each test as a complete function with the same name, including its decorators. List any import lines it newly needs in `imports`. Keep what the test sets out to check: do not remove assertions or loosen them. An expected value may change only to one that the quoted evidence supports, unless the test's basis is \"current_behaviour\".\n\n<test name=\"test_rr_cache_evicts_the_key_returned_by_choice\">\ndef test_rr_cache_evicts_the_key_returned_by_choice():\n    def choose_two(candidates):\n        return next(key for key in candidates if key == (2,))\n\n    cached_func, calls = recording(func.rr_cache(maxsize=2, choice=choose_two))\n    for value in [1, 2, 3]:\n        cached_func(value)\n\n    calls.clear()\n    cached_func(1)\n    cached_func(3)\n    assert calls == []\n\n    cached_func(2)\n    assert calls == [2]\n\n<basis>signature: def rr_cache(maxsize=128, choice=random.choice, typed=False):</basis>\n<problem>\ntests/test_cachetools_func.py:213: in test_rr_cache_evicts_the_key_returned_by_choice\n    cached_func(2)\nsrc/cachetools/_decorator.py:223: in __call__\n    cache[key] = val\n    ^^^^^^^^^^\nsrc/cachetools/__init__.py:411: in __setitem__\n    cache_setitem(self, key, value)\nsrc/cachetools/__init__.py:71: in __setitem__\n    self.popitem()\nsrc/cachetools/__init__.py:430: in popitem\n    key = self.__choice(keys)\n          ^^^^^^^^^^^^^^^^^^^\ntests/test_cachetools_func.py:202: in choose_two\n    return next(key for key in candidates if key == (2,))\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   StopIteration\n\nThe test's `choose_two` assumes key (2,) is always a candidate. The first eviction removes it, leaving (1,) and (3,). The final `cached_func(2)` is then a miss on a full cache, so `choice` is correctly called again. `next()` finds no match and raises StopIteration. The test setup is broken; `choice` should fall back to another candidate when (2,) is absent.\n</problem>\n</test>",
+      "answer": "{\"fixes\": [{\"name\": \"test_rr_cache_evicts_the_key_returned_by_choice\", \"code\": \"def test_rr_cache_evicts_the_key_returned_by_choice():\\n    def choose_two(candidates):\\n        keys = list(candidates)\\n        # (2,) is gone after the first eviction, so later evictions need a fallback\\n        return next((key for key in keys if key == (2,)), keys[0])\\n\\n    cached_func, calls = recording(func.rr_cache(maxsize=2, choice=choose_two))\\n    for value in [1, 2, 3]:\\n        cached_func(value)\\n\\n    calls.clear()\\n    cached_func(1)\\n    cached_func(3)\\n    assert calls == []\\n\\n    cached_func(2)\\n    assert calls == [2]\", \"imports\": [], \"basis\": \"signature\", \"evidence\": \"def rr_cache(maxsize=128, choice=random.choice, typed=False):\"}]}",
+      "stop_reason": "end_turn",
+      "usage": {
+        "input_tokens": 2,
+        "output_tokens": 689,
+        "cache_write_tokens": 2889,
+        "cache_read_tokens": 1113
+      },
+      "list_price_usd": 0.0185613
+    }
+  ],
+  "kept": [
+    {
+      "name": "test_repeated_call_is_memoized",
+      "basis": "docstring",
+      "evidence": "wrap a function with a memoizing callable that saves"
+    },
+    {
+      "name": "test_default_maxsize_is_128",
+      "basis": "signature",
+      "evidence": "def lru_cache(maxsize=128, typed=False):"
+    },
+    {
+      "name": "test_maxsize_none_is_unbounded",
+      "basis": "docstring",
+      "evidence": "`functools.lru_cache` compatible memoizing function decorators."
+    },
+    {
+      "name": "test_maxsize_zero_stores_nothing",
+      "basis": "docstring",
+      "evidence": "saves\n    up to `maxsize` results"
+    },
+    {
+      "name": "test_typed_true_separates_argument_types",
+      "basis": "docstring",
+      "evidence": "`functools.lru_cache` compatible memoizing function decorators."
+    },
+    {
+      "name": "test_untyped_shares_equal_arguments",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_cache_clear_discards_results_and_statistics",
+      "basis": "docstring",
+      "evidence": "`functools.lru_cache` compatible memoizing function decorators."
+    },
+    {
+      "name": "test_exceptions_are_not_cached",
+      "basis": "docstring",
+      "evidence": "`functools.lru_cache` compatible memoizing function decorators."
+    },
+    {
+      "name": "test_unhashable_argument_raises_type_error",
+      "basis": "docstring",
+      "evidence": "`functools.lru_cache` compatible memoizing function decorators."
+    },
+    {
+      "name": "test_wrapper_preserves_function_metadata",
+      "basis": "docstring",
+      "evidence": "`functools.lru_cache` compatible memoizing function decorators."
+    },
+    {
+      "name": "test_eviction_policy",
+      "basis": "docstring",
+      "evidence": "based on a First In First Out (FIFO)\n    algorithm."
+    },
+    {
+      "name": "test_rr_cache_evicts_the_key_returned_by_choice",
+      "basis": "signature",
+      "evidence": "def rr_cache(maxsize=128, choice=random.choice, typed=False):"
+    },
+    {
+      "name": "test_ttl_cache_expires_each_item_separately",
+      "basis": "docstring",
+      "evidence": "algorithm with a per-item time-to-live (TTL) value."
+    },
+    {
+      "name": "test_ttl_cache_default_ttl_is_600",
+      "basis": "signature",
+      "evidence": "def ttl_cache(maxsize=128, ttl=600, timer=time.monotonic, typed=False):"
+    }
+  ],
+  "unchecked": [],
+  "set_aside": [
+    {
+      "name": "test_reused_decorator_keeps_functions_separate",
+      "fate": "possible_bug",
+      "reason": "With functools.lru_cache, one configured decorator applied to two functions gives each its own cache. Here `_cache` receives a single cache object (`{}` or e.g. `LRUCache(maxsize)`) that every decorated function shares. The keys don't include the function, so `negate(3)` returns `double(3)`'s cached 6.",
+      "code": "import pytest\n\nfrom cachetools import func\n\nDECORATORS = [\n    func.fifo_cache,\n    func.lfu_cache,\n    func.lru_cache,\n    func.rr_cache,\n    func.ttl_cache,\n]\n\n\ndef recording(decorator):\n    \"\"\"Return a decorated identity function and the list of real calls.\"\"\"\n    calls = []\n\n    @decorator\n    def identity(*args, **kwargs):\n        calls.append(args[0] if args else kwargs)\n        return args[0] if args else kwargs\n\n    return identity, calls\n\n\nclass FakeTimer:\n    def __init__(self):\n        self.now = 0\n\n    def __call__(self):\n        return self.now\n\n\n@pytest.mark.parametrize(\"decorator\", DECORATORS)\n@pytest.mark.parametrize(\"maxsize\", [4, None])\ndef test_reused_decorator_keeps_functions_separate(decorator, maxsize):\n    memoize = decorator(maxsize=maxsize)\n\n    @memoize\n    def double(x):\n        return x * 2\n\n    @memoize\n    def negate(x):\n        return -x\n\n    assert double(3) == 6\n    assert negate(3) == -3\n",
+      "quote": "`functools.lru_cache` compatible memoizing function decorators.",
+      "failure": "tests/test_cachetools_func.py:98: in test_reused_decorator_keeps_functions_separate\n    assert negate(3) == -3\nE   assert 6 == -3\nE    +  where 6 = <cached <function test_reused_decorator_keeps_functions_separate.<locals>.negate at 0x74def7571bc0>>(3)"
+    }
+  ]
+}

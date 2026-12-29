@@ -1,0 +1,182 @@
+{
+  "model": "claude-sonnet-5-6",
+  "billed": false,
+  "list_price_usd": 0.1031576,
+  "material": "<file path=\"tests/conftest.py\" role=\"shared fixtures\">\nimport os\n\nfrom collections.abc import Callable\n\nimport pytest\n\n\n@pytest.fixture\ndef example() -> Callable[[str], str]:\n    def _example(name: str) -> str:\n        with open(\n            os.path.join(os.path.dirname(__file__), \"examples\", name + \".toml\"),\n            encoding=\"utf-8\",\n        ) as f:\n            return f.read()\n\n    return _example\n\n\n@pytest.fixture\ndef json_example() -> Callable[[str], str]:\n    def _example(name: str) -> str:\n        with open(\n            os.path.join(os.path.dirname(__file__), \"examples\", \"json\", name + \".json\"),\n            encoding=\"utf-8\",\n        ) as f:\n            return f.read()\n\n    return _example\n\n\n@pytest.fixture\ndef invalid_example() -> Callable[[str], str]:\n    def _example(name: str) -> str:\n        with open(\n            os.path.join(\n                os.path.dirname(__file__), \"examples\", \"invalid\", name + \".toml\"\n            ),\n            encoding=\"utf-8\",\n        ) as f:\n            return f.read()\n\n    return _example\n\n</file>\n\n<file path=\"tomlkit\\api.py\" role=\"module to test\">\nfrom __future__ import annotations\n\nimport contextlib\nimport datetime as _datetime\nimport re\n\nfrom collections.abc import Iterable\nfrom collections.abc import Mapping\nfrom typing import IO\nfrom typing import TYPE_CHECKING\nfrom typing import Any\nfrom typing import TypeVar\n\nfrom tomlkit._utils import parse_rfc3339\nfrom tomlkit._utils import validate_comment\nfrom tomlkit.container import Container\nfrom tomlkit.exceptions import UnexpectedCharError\nfrom tomlkit.items import CUSTOM_ENCODERS\nfrom tomlkit.items import AoT\nfrom tomlkit.items import Array\nfrom tomlkit.items import Bool\nfrom tomlkit.items import Comment\nfrom tomlkit.items import Date\nfrom tomlkit.items import DateTime\nfrom tomlkit.items import DottedKey\nfrom tomlkit.items import Float\nfrom tomlkit.items import InlineTable\nfrom tomlkit.items import Integer\nfrom tomlkit.items import Item as _Item\nfrom tomlkit.items import Key\nfrom tomlkit.items import SingleKey\nfrom tomlkit.items import String\nfrom tomlkit.items import StringType as _StringType\nfrom tomlkit.items import Table\nfrom tomlkit.items import Time\nfrom tomlkit.items import Trivia\nfrom tomlkit.items import Whitespace\nfrom tomlkit.items import item as item\nfrom tomlkit.parser import Parser\nfrom tomlkit.toml_document import TOMLDocument as TOMLDocument\n\n\nif TYPE_CHECKING:\n    from tomlkit.items import Encoder\n\n    E = TypeVar(\"E\", bound=Encoder)\n\n\ndef loads(string: str | bytes) -> TOMLDocument:\n    \"\"\"\n    Parses a string into a TOMLDocument.\n\n    Alias for parse().\n    \"\"\"\n    return parse(string)\n\n\ndef dumps(data: Mapping[str, Any], sort_keys: bool = False) -> str:\n    \"\"\"\n    Dumps a TOMLDocument into a string.\n    \"\"\"\n    if isinstance(data, (Table, InlineTable, Container)):\n        if not sort_keys:\n            return data.as_string()\n\n        return item(data, _sort_keys=True).as_string()\n\n    if isinstance(data, Mapping):\n        return item(dict(data), _sort_keys=sort_keys).as_string()\n\n    try:\n        # mapping-like wrappers (e.g. dotty_dict's Dotty) delegate\n        # ``as_string`` to the document they wrap; rendering it directly\n        # preserves the original layout, which re-encoding through a plain\n        # dict would lose\n        return data.as_string()  # type: ignore[attr-defined]\n    except AttributeError as ex:\n        msg = f\"Expecting Mapping or TOML Table or Container, {type(data)} given\"\n        raise TypeError(msg) from ex\n\n\ndef load(fp: IO[str] | IO[bytes]) -> TOMLDocument:\n    \"\"\"\n    Load toml document from a file-like object.\n    \"\"\"\n    return parse(fp.read())\n\n\ndef dump(data: Mapping[str, Any], fp: IO[str], *, sort_keys: bool = False) -> None:\n    \"\"\"\n    Dump a TOMLDocument into a writable file stream.\n\n    :param data: a dict-like object to dump\n    :param sort_keys: if true, sort the keys in alphabetic order\n\n    :Example:\n\n    >>> with open(\"output.toml\", \"w\") as fp:\n    ...     tomlkit.dump(data, fp)\n    \"\"\"\n    fp.write(dumps(data, sort_keys=sort_keys))\n\n\ndef parse(string: str | bytes) -> TOMLDocument:\n    \"\"\"\n    Parses a string or bytes into a TOMLDocument.\n    \"\"\"\n    return Parser(string).parse()\n\n\ndef document() -> TOMLDocument:\n    \"\"\"\n    Returns a new TOMLDocument instance.\n    \"\"\"\n    return TOMLDocument()\n\n\n# Items\n_INTEGER_RE = re.compile(\n    r\"(?:\"\n    r\"0x[0-9a-fA-F](?:_?[0-9a-fA-F])*\"  # hex: lowercase prefix only, no sign\n    r\"|0o[0-7](?:_?[0-7])*\"  # octal: lowercase prefix only, no sign\n    r\"|0b[01](?:_?[01])*\"  # binary: lowercase prefix only, no sign\n    r\"|[+-]?(?:0|[1-9](?:_?[0-9])*)\"  # decimal: optional sign, no leading zeros\n    r\")\"\n)\n\"\"\"Valid TOML v1.0.0 integer literals (https://toml.io/en/v1.0.0#integer).\n\nUnderscores may only appear between digits; hex/octal/binary use a\nlowercase prefix and take no sign, mirroring ``Parser._parse_number``.\n\"\"\"\n\n\ndef integer(raw: str | int) -> Integer:\n    \"\"\"Create an integer item from a number or string.\n\n    When ``raw`` is a string it must be a valid TOML v1.0.0 integer\n    literal; the original text is then preserved verbatim so grouping\n    underscores (e.g. ``\"1_000\"``) survive ``dumps()``. Anything else\n    raises ``ValueError``.\n    \"\"\"\n    if isinstance(raw, str):\n        if not _INTEGER_RE.fullmatch(raw):\n            raise ValueError(f\"Invalid TOML integer: {raw!r}\")\n        return Integer(int(raw, 0), Trivia(), raw)\n    return item(int(raw))\n\n\ndef float_(raw: str | float) -> Float:\n    \"\"\"Create an float item from a number or string.\"\"\"\n    return item(float(raw))\n\n\ndef boolean(raw: str | bool) -> Bool:\n    \"\"\"Turn `true` or `false` into a boolean item.\"\"\"\n    return item(raw == \"true\" if isinstance(raw, str) else raw)\n\n\ndef string(\n    raw: str,\n    *,\n    literal: bool = False,\n    multiline: bool = False,\n    escape: bool = True,\n) -> String:\n    \"\"\"Create a string item.\n\n    By default, this function will create *single line basic* strings, but\n    boolean flags (e.g. ``literal=True`` and/or ``multiline=True``)\n    can be used for personalization.\n\n    For more information, please check the spec: `<https://toml.io/en/v1.0.0#string>`__.\n\n    Dumping produces a TOML string that faithfully represents the given string.\n    This includes character escaping for basic strings.\n    This behaviour can be disabled by setting ``escape=False``.\n    In that case, the given string is used verbatim for the content of the TOML string.\n    Please note that this makes you responsible for ensuring the given string does not\n    contain any forbidden character or sequence.\n    \"\"\"\n    type_ = _StringType.select(literal, multiline)\n    return String.from_raw(raw, type_, escape)\n\n\ndef date(raw: str) -> Date:\n    \"\"\"Create a TOML date.\"\"\"\n    value = parse_rfc3339(raw)\n    if isinstance(value, _datetime.datetime) or not isinstance(value, _datetime.date):\n        raise ValueError(\"date() only accepts date strings.\")\n\n    return item(value)\n\n\ndef time(raw: str) -> Time:\n    \"\"\"Create a TOML time.\"\"\"\n    value = parse_rfc3339(raw)\n    if not isinstance(value, _datetime.time):\n        raise ValueError(\"time() only accepts time strings.\")\n\n    return item(value)\n\n\ndef datetime(raw: str) -> DateTime:\n    \"\"\"Create a TOML datetime.\"\"\"\n    value = parse_rfc3339(raw)\n    if not isinstance(value, _datetime.datetime):\n        raise ValueError(\"datetime() only accepts datetime strings.\")\n\n    return item(value)\n\n\ndef array(raw: str = \"[]\") -> Array:\n    \"\"\"Create an array item for its string representation.\n\n    :Example:\n\n    >>> array(\"[1, 2, 3]\")  # Create from a string\n    [1, 2, 3]\n    >>> a = array()\n    >>> a.extend([1, 2, 3])  # Create from a list\n    >>> a\n    [1, 2, 3]\n    \"\"\"\n    v = value(raw)\n    if not isinstance(v, Array):\n        raise ValueError(f\"Expected an array, got {type(v)}\")\n    return v\n\n\ndef table(is_super_table: bool | None = None) -> Table:\n    \"\"\"Create an empty table.\n\n    :param is_super_table: if true, the table is a super table\n\n    :Example:\n\n    >>> doc = document()\n    >>> foo = table(True)\n    >>> bar = table()\n    >>> bar.update({'x': 1})\n    >>> foo.append('bar', bar)\n    >>> doc.append('foo', foo)\n    >>> print(doc.as_string())\n    [foo.bar]\n    x = 1\n    \"\"\"\n    return Table(Container(), Trivia(), False, is_super_table)\n\n\ndef inline_table() -> InlineTable:\n    \"\"\"Create an inline table.\n\n    :Example:\n\n    >>> table = inline_table()\n    >>> table.update({'x': 1, 'y': 2})\n    >>> print(table.as_string())\n    {x = 1, y = 2}\n    \"\"\"\n    return InlineTable(Container(), Trivia(), new=True)\n\n\ndef aot() -> AoT:\n    \"\"\"Create an array of table.\n\n    :Example:\n\n    >>> doc = document()\n    >>> aot = aot()\n    >>> aot.append(item({'x': 1}))\n    >>> doc.append('foo', aot)\n    >>> print(doc.as_string())\n    [[foo]]\n    x = 1\n    \"\"\"\n    return AoT([])\n\n\ndef key(k: str | Iterable[str]) -> Key:\n    \"\"\"Create a key from a string. When a list of string is given,\n    it will create a dotted key.\n\n    :Example:\n\n    >>> doc = document()\n    >>> doc.append(key('foo'), 1)\n    >>> doc.append(key(['bar', 'baz']), 2)\n    >>> print(doc.as_string())\n    foo = 1\n    bar.baz = 2\n    \"\"\"\n    if isinstance(k, str):\n        return SingleKey(k)\n    keys = [SingleKey(_k) for _k in k]\n    if len(keys) == 1:\n        return keys[0]\n    return DottedKey(keys)\n\n\ndef value(raw: str) -> _Item:\n    \"\"\"Parse a simple value from a string.\n\n    :Example:\n\n    >>> value(\"1\")\n    1\n    >>> value(\"true\")\n    True\n    >>> value(\"[1, 2, 3]\")\n    [1, 2, 3]\n    \"\"\"\n    parser = Parser(raw)\n    v = parser._parse_value()\n    if not parser.end():\n        raise parser.parse_error(UnexpectedCharError, char=parser._current)\n    return v\n\n\ndef key_value(src: str) -> tuple[Key, _Item]:\n    \"\"\"Parse a key-value pair from a string.\n\n    Anything other than whitespace or a comment after the pair is an error,\n    as it is when the same text is given to :func:`parse`.\n\n    :Example:\n\n    >>> key_value(\"foo = 1\")\n    (Key('foo'), 1)\n    \"\"\"\n    parser = Parser(src)\n    k, v = parser._parse_key_value(parse_comment=True)\n    if not parser.end():\n        raise parser.parse_error(UnexpectedCharError, char=parser._current)\n    return k, v\n\n\ndef ws(src: str) -> Whitespace:\n    \"\"\"Create a whitespace from a string.\"\"\"\n    return Whitespace(src, fixed=True)\n\n\ndef nl() -> Whitespace:\n    \"\"\"Create a newline item.\"\"\"\n    return ws(\"\\n\")\n\n\ndef comment(string: str) -> Comment:\n    \"\"\"Create a comment item.\n\n    A multiline string produces one ``#``-prefixed line per line so that the\n    result is still valid TOML.\n    \"\"\"\n    validate_comment(string, multiline=True)\n    lines = string.split(\"\\n\")\n    rendered = \"\\n\".join(f\"# {line}\" if line else \"#\" for line in lines)\n    return Comment(Trivia(comment_ws=\"  \", comment=rendered))\n\n\ndef register_encoder(encoder: E) -> E:\n    \"\"\"Add a custom encoder, which should be a function that will be called\n    if the value can't otherwise be converted.\n\n    The encoder should return a TOMLKit item or raise a ``ConvertError``.\n\n    Example::\n\n        @register_encoder\n        def encode_custom_dict(obj, _parent=None, _sort_keys=False):\n            if isinstance(obj, CustomDict):\n                tbl = table()\n                for key, value in obj.items():\n                    # Pass along parameters when encoding nested values\n                    tbl[key] = item(value, _parent=tbl, _sort_keys=_sort_keys)\n                return tbl\n            raise ConvertError(\"Not a CustomDict\")\n    \"\"\"\n    CUSTOM_ENCODERS.append(encoder)\n    return encoder\n\n\ndef unregister_encoder(encoder: Encoder) -> None:\n    \"\"\"Unregister a custom encoder.\"\"\"\n    with contextlib.suppress(ValueError):\n        CUSTOM_ENCODERS.remove(encoder)\n\n</file>",
+  "requests": [
+    {
+      "step": "draft",
+      "task": "Write a pytest file for `tomlkit.api`. It will be saved as tests/test_tomlkit_api.py. Return the complete file in `code`, and one entry in `cases` for each test function.",
+      "answer": "{\"code\": \"import io\\n\\nimport pytest\\n\\nfrom tomlkit.api import TOMLDocument\\nfrom tomlkit.api import aot\\nfrom tomlkit.api import array\\nfrom tomlkit.api import boolean\\nfrom tomlkit.api import comment\\nfrom tomlkit.api import date\\nfrom tomlkit.api import datetime\\nfrom tomlkit.api import document\\nfrom tomlkit.api import dump\\nfrom tomlkit.api import dumps\\nfrom tomlkit.api import float_\\nfrom tomlkit.api import inline_table\\nfrom tomlkit.api import integer\\nfrom tomlkit.api import item\\nfrom tomlkit.api import key\\nfrom tomlkit.api import key_value\\nfrom tomlkit.api import load\\nfrom tomlkit.api import loads\\nfrom tomlkit.api import nl\\nfrom tomlkit.api import parse\\nfrom tomlkit.api import register_encoder\\nfrom tomlkit.api import string\\nfrom tomlkit.api import table\\nfrom tomlkit.api import time\\nfrom tomlkit.api import unregister_encoder\\nfrom tomlkit.api import value\\nfrom tomlkit.api import ws\\nfrom tomlkit.exceptions import ConvertError\\nfrom tomlkit.exceptions import UnexpectedCharError\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"source\\\",\\n    [\\\"# top\\\\nb  =  1 # one\\\\n\\\\n[t]\\\\na = 'x'\\\\n\\\", b\\\"# top\\\\nb  =  1\\\\n\\\"],\\n)\\ndef test_parse_and_loads_give_document_that_keeps_layout(source):\\n    expected = source.decode() if isinstance(source, bytes) else source\\n\\n    for doc in (parse(source), loads(source)):\\n        assert isinstance(doc, TOMLDocument)\\n        assert dumps(doc) == expected\\n\\n\\n@pytest.mark.parametrize(\\\"stream\\\", [io.StringIO(\\\"a = 1\\\\n\\\"), io.BytesIO(b\\\"a = 1\\\\n\\\")])\\ndef test_load_reads_text_and_binary_streams(stream):\\n    assert load(stream) == {\\\"a\\\": 1}\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"sort_keys, expected\\\",\\n    [(False, \\\"b = 1\\\\na = 2\\\\n\\\"), (True, \\\"a = 2\\\\nb = 1\\\\n\\\")],\\n)\\ndef test_dump_writes_mapping_with_requested_order(sort_keys, expected):\\n    fp = io.StringIO()\\n\\n    dump({\\\"b\\\": 1, \\\"a\\\": 2}, fp, sort_keys=sort_keys)\\n\\n    assert fp.getvalue() == expected\\n\\n\\ndef test_dumps_sorts_parsed_document():\\n    doc = parse(\\\"b = 1\\\\na = 2\\\\n\\\")\\n\\n    assert dumps(doc, sort_keys=True) == \\\"a = 2\\\\nb = 1\\\\n\\\"\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"factory, expected\\\",\\n    [(table, \\\"a = 2\\\\nb = 1\\\\n\\\"), (inline_table, \\\"{a = 2, b = 1}\\\")],\\n)\\ndef test_dumps_sorts_table_items(factory, expected):\\n    data = factory()\\n    data.update({\\\"b\\\": 1})\\n    data.update({\\\"a\\\": 2})\\n\\n    assert dumps(data, sort_keys=True) == expected\\n\\n\\ndef test_dumps_uses_as_string_of_wrapper_object():\\n    class Wrapper:\\n        def __init__(self, doc):\\n            self.as_string = doc.as_string\\n\\n    source = \\\"a  =  1 # keep\\\\n\\\"\\n\\n    assert dumps(Wrapper(parse(source))) == source\\n\\n\\n@pytest.mark.parametrize(\\\"data\\\", [1, \\\"a = 1\\\", [(\\\"a\\\", 1)], None])\\ndef test_dumps_rejects_non_mapping(data):\\n    with pytest.raises(TypeError):\\n        dumps(data)\\n\\n\\ndef test_document_returns_new_empty_instance():\\n    first = document()\\n    second = document()\\n    first[\\\"a\\\"] = 1\\n\\n    assert isinstance(second, TOMLDocument)\\n    assert dumps(second) == \\\"\\\"\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"raw, number\\\",\\n    [\\n        (\\\"0\\\", 0),\\n        (\\\"-17\\\", -17),\\n        (\\\"+99\\\", 99),\\n        (\\\"1_000\\\", 1000),\\n        (\\\"0xDEAD_beef\\\", 0xDEADBEEF),\\n        (\\\"0o755\\\", 493),\\n        (\\\"0b1010\\\", 10),\\n    ],\\n)\\ndef test_integer_from_string_preserves_text(raw, number):\\n    result = integer(raw)\\n\\n    assert result == number\\n    assert result.as_string() == raw\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"raw\\\",\\n    [\\\"\\\", \\\"01\\\", \\\"1__000\\\", \\\"_1\\\", \\\"1_\\\", \\\"0X1F\\\", \\\"+0x1\\\", \\\"-0b1\\\", \\\" 1\\\", \\\"1\\\\n\\\", \\\"1.0\\\"],\\n)\\ndef test_integer_rejects_invalid_literal(raw):\\n    with pytest.raises(ValueError):\\n        integer(raw)\\n\\n\\n@pytest.mark.parametrize(\\\"factory, raw\\\", [(integer, 42), (float_, 1.5)])\\ndef test_number_from_number(factory, raw):\\n    result = factory(raw)\\n\\n    assert result == raw\\n    assert result.as_string() == str(raw)\\n\\n\\ndef test_float_from_string():\\n    assert float_(\\\"2.5\\\") == 2.5\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"raw, rendered\\\",\\n    [(\\\"true\\\", \\\"true\\\"), (\\\"false\\\", \\\"false\\\"), (True, \\\"true\\\"), (False, \\\"false\\\")],\\n)\\ndef test_boolean(raw, rendered):\\n    assert boolean(raw).as_string() == rendered\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"raw, options\\\",\\n    [\\n        ('say \\\"hi\\\" \\\\\\\\ bye', {}),\\n        (\\\"line1\\\\nline2\\\\ttab\\\\x00\\\", {}),\\n        ('three \\\"\\\"\\\" quotes', {\\\"multiline\\\": True}),\\n        (\\\"\\\\nstarts with newline\\\", {\\\"multiline\\\": True}),\\n        (\\\"\\\\nstarts with newline\\\", {\\\"literal\\\": True, \\\"multiline\\\": True}),\\n        (\\\"C:\\\\\\\\new\\\\\\\\table\\\", {\\\"literal\\\": True}),\\n    ],\\n)\\ndef test_string_round_trips_through_toml(raw, options):\\n    rendered = string(raw, **options).as_string()\\n\\n    assert parse(f\\\"k = {rendered}\\\\n\\\")[\\\"k\\\"] == raw\\n\\n\\ndef test_string_without_escaping_uses_text_verbatim():\\n    assert string(\\\"a\\\\\\\\nb\\\", escape=False).as_string() == '\\\"a\\\\\\\\nb\\\"'\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"factory, raw\\\",\\n    [\\n        (date, \\\"2024-02-29\\\"),\\n        (time, \\\"23:59:58\\\"),\\n        (datetime, \\\"2024-02-29T23:59:58+05:30\\\"),\\n    ],\\n)\\ndef test_temporal_item_from_string(factory, raw):\\n    result = factory(raw)\\n\\n    assert result.as_string() == raw\\n    assert result.isoformat() == raw\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"factory, raw\\\",\\n    [\\n        (date, \\\"2024-02-29T00:00:00\\\"),\\n        (date, \\\"12:00:00\\\"),\\n        (date, \\\"2023-02-29\\\"),\\n        (time, \\\"2024-01-01\\\"),\\n        (time, \\\"2024-01-01T12:00:00\\\"),\\n        (datetime, \\\"2024-01-01\\\"),\\n        (datetime, \\\"12:00:00\\\"),\\n    ],\\n)\\ndef test_temporal_item_rejects_wrong_or_impossible_value(factory, raw):\\n    with pytest.raises(ValueError):\\n        factory(raw)\\n\\n\\ndef test_array_from_string_and_by_extending():\\n    assert array(\\\"[1, 2, 3]\\\").as_string() == \\\"[1, 2, 3]\\\"\\n\\n    built = array()\\n    built.extend([1, 2, 3])\\n\\n    assert built.as_string() == \\\"[1, 2, 3]\\\"\\n\\n\\n@pytest.mark.parametrize(\\\"raw\\\", [\\\"1\\\", '\\\"[]\\\"', \\\"{a = 1}\\\"])\\ndef test_array_rejects_non_array(raw):\\n    with pytest.raises(ValueError):\\n        array(raw)\\n\\n\\ndef test_super_table_renders_only_child_header():\\n    doc = document()\\n    foo = table(True)\\n    bar = table()\\n    bar.update({\\\"x\\\": 1})\\n    foo.append(\\\"bar\\\", bar)\\n    doc.append(\\\"foo\\\", foo)\\n\\n    assert doc.as_string().rstrip(\\\"\\\\n\\\") == \\\"[foo.bar]\\\\nx = 1\\\"\\n\\n\\ndef test_inline_table_renders_on_one_line():\\n    result = inline_table()\\n    result.update({\\\"x\\\": 1, \\\"y\\\": 2})\\n\\n    assert result.as_string() == \\\"{x = 1, y = 2}\\\"\\n\\n\\ndef test_aot_renders_array_of_tables():\\n    doc = document()\\n    tables = aot()\\n    tables.append(item({\\\"x\\\": 1}))\\n    doc.append(\\\"foo\\\", tables)\\n\\n    assert doc.as_string().rstrip(\\\"\\\\n\\\") == \\\"[[foo]]\\\\nx = 1\\\"\\n\\n\\ndef test_key_builds_simple_and_dotted_keys():\\n    doc = document()\\n    doc.append(key(\\\"foo\\\"), 1)\\n    doc.append(key([\\\"bar\\\", \\\"baz\\\"]), 2)\\n\\n    assert doc.as_string().rstrip(\\\"\\\\n\\\") == \\\"foo = 1\\\\nbar.baz = 2\\\"\\n\\n\\n@pytest.mark.parametrize(\\n    \\\"raw, expected\\\",\\n    [(\\\"1\\\", 1), (\\\"true\\\", True), (\\\"[1, 2, 3]\\\", [1, 2, 3])],\\n)\\ndef test_value_parses_simple_value(raw, expected):\\n    assert value(raw) == expected\\n\\n\\n@pytest.mark.parametrize(\\\"raw\\\", [\\\"1 2\\\", \\\"true x\\\", \\\"[1] ]\\\"])\\ndef test_value_rejects_trailing_content(raw):\\n    with pytest.raises(UnexpectedCharError):\\n        value(raw)\\n\\n\\n@pytest.mark.parametrize(\\\"src\\\", [\\\"foo = 1\\\", \\\"foo = 1   \\\", \\\"foo = 1 # note\\\", \\\"foo = 1\\\\n\\\"])\\ndef test_key_value_allows_trailing_whitespace_or_comment(src):\\n    k, v = key_value(src)\\n\\n    assert k.as_string().strip() == \\\"foo\\\"\\n    assert v == 1\\n\\n\\n@pytest.mark.parametrize(\\\"src\\\", [\\\"foo = 1 bar\\\", \\\"foo = 1\\\\nbar = 2\\\"])\\ndef test_key_value_rejects_extra_content(src):\\n    with pytest.raises(UnexpectedCharError):\\n        key_value(src)\\n\\n\\ndef test_whitespace_and_newline_items():\\n    assert ws(\\\" \\\\t \\\").as_string() == \\\" \\\\t \\\"\\n    assert nl().as_string() == \\\"\\\\n\\\"\\n\\n\\ndef test_multiline_comment_prefixes_every_line():\\n    doc = document()\\n    doc.add(comment(\\\"first\\\\n\\\\nlast\\\"))\\n    doc.add(\\\"a\\\", 1)\\n\\n    rendered = doc.as_string()\\n\\n    assert [line.strip() for line in rendered.splitlines()] == [\\n        \\\"# first\\\",\\n        \\\"#\\\",\\n        \\\"# last\\\",\\n        \\\"a = 1\\\",\\n    ]\\n    assert parse(rendered) == {\\\"a\\\": 1}\\n\\n\\ndef test_registered_encoder_is_used_until_unregistered():\\n    class Custom:\\n        pass\\n\\n    def encode_custom(obj, _parent=None, _sort_keys=False):\\n        if isinstance(obj, Custom):\\n            return string(\\\"custom\\\")\\n        raise ConvertError(\\\"Not a Custom\\\")\\n\\n    try:\\n        assert register_encoder(encode_custom) is encode_custom\\n        assert dumps({\\\"a\\\": Custom()}) == 'a = \\\"custom\\\"\\\\n'\\n    finally:\\n        unregister_encoder(encode_custom)\\n\\n    with pytest.raises(ConvertError):\\n        item(Custom())\\n\\n\\ndef test_unregistering_unknown_encoder_is_ignored():\\n    def never_registered(obj):\\n        return string(\\\"unused\\\")\\n\\n    assert unregister_encoder(never_registered) is None\\n\", \"cases\": [{\"name\": \"test_parse_and_loads_give_document_that_keeps_layout\", \"basis\": \"docstring\", \"evidence\": \"Parses a string or bytes into a TOMLDocument.\"}, {\"name\": \"test_load_reads_text_and_binary_streams\", \"basis\": \"signature\", \"evidence\": \"def load(fp: IO[str] | IO[bytes]) -> TOMLDocument:\"}, {\"name\": \"test_dump_writes_mapping_with_requested_order\", \"basis\": \"docstring\", \"evidence\": \":param sort_keys: if true, sort the keys in alphabetic order\"}, {\"name\": \"test_dumps_sorts_parsed_document\", \"basis\": \"docstring\", \"evidence\": \":param sort_keys: if true, sort the keys in alphabetic order\"}, {\"name\": \"test_dumps_sorts_table_items\", \"basis\": \"docstring\", \"evidence\": \":param sort_keys: if true, sort the keys in alphabetic order\"}, {\"name\": \"test_dumps_uses_as_string_of_wrapper_object\", \"basis\": \"comment\", \"evidence\": \"preserves the original layout, which re-encoding through a plain\"}, {\"name\": \"test_dumps_rejects_non_mapping\", \"basis\": \"current_behaviour\", \"evidence\": \"raise TypeError(msg) from ex\"}, {\"name\": \"test_document_returns_new_empty_instance\", \"basis\": \"docstring\", \"evidence\": \"Returns a new TOMLDocument instance.\"}, {\"name\": \"test_integer_from_string_preserves_text\", \"basis\": \"docstring\", \"evidence\": \"the original text is then preserved verbatim so grouping\"}, {\"name\": \"test_integer_rejects_invalid_literal\", \"basis\": \"docstring\", \"evidence\": \"Anything else\\n    raises ``ValueError``.\"}, {\"name\": \"test_number_from_number\", \"basis\": \"docstring\", \"evidence\": \"Create an integer item from a number or string.\"}, {\"name\": \"test_float_from_string\", \"basis\": \"docstring\", \"evidence\": \"Create an float item from a number or string.\"}, {\"name\": \"test_boolean\", \"basis\": \"docstring\", \"evidence\": \"Turn `true` or `false` into a boolean item.\"}, {\"name\": \"test_string_round_trips_through_toml\", \"basis\": \"docstring\", \"evidence\": \"Dumping produces a TOML string that faithfully represents the given string.\"}, {\"name\": \"test_string_without_escaping_uses_text_verbatim\", \"basis\": \"docstring\", \"evidence\": \"the given string is used verbatim for the content of the TOML string.\"}, {\"name\": \"test_temporal_item_from_string\", \"basis\": \"docstring\", \"evidence\": \"Create a TOML datetime.\"}, {\"name\": \"test_temporal_item_rejects_wrong_or_impossible_value\", \"basis\": \"signature\", \"evidence\": \"def date(raw: str) -> Date:\"}, {\"name\": \"test_array_from_string_and_by_extending\", \"basis\": \"docstring\", \"evidence\": \">>> array(\\\"[1, 2, 3]\\\")  # Create from a string\\n    [1, 2, 3]\"}, {\"name\": \"test_array_rejects_non_array\", \"basis\": \"current_behaviour\", \"evidence\": \"raise ValueError(f\\\"Expected an array, got {type(v)}\\\")\"}, {\"name\": \"test_super_table_renders_only_child_header\", \"basis\": \"docstring\", \"evidence\": \">>> print(doc.as_string())\\n    [foo.bar]\\n    x = 1\"}, {\"name\": \"test_inline_table_renders_on_one_line\", \"basis\": \"docstring\", \"evidence\": \">>> print(table.as_string())\\n    {x = 1, y = 2}\"}, {\"name\": \"test_aot_renders_array_of_tables\", \"basis\": \"docstring\", \"evidence\": \">>> print(doc.as_string())\\n    [[foo]]\\n    x = 1\"}, {\"name\": \"test_key_builds_simple_and_dotted_keys\", \"basis\": \"docstring\", \"evidence\": \"When a list of string is given,\\n    it will create a dotted key.\"}, {\"name\": \"test_value_parses_simple_value\", \"basis\": \"docstring\", \"evidence\": \"Parse a simple value from a string.\"}, {\"name\": \"test_value_rejects_trailing_content\", \"basis\": \"current_behaviour\", \"evidence\": \"raise parser.parse_error(UnexpectedCharError, char=parser._current)\"}, {\"name\": \"test_key_value_allows_trailing_whitespace_or_comment\", \"basis\": \"docstring\", \"evidence\": \"Anything other than whitespace or a comment after the pair is an error,\"}, {\"name\": \"test_key_value_rejects_extra_content\", \"basis\": \"docstring\", \"evidence\": \"Anything other than whitespace or a comment after the pair is an error,\"}, {\"name\": \"test_whitespace_and_newline_items\", \"basis\": \"docstring\", \"evidence\": \"Create a whitespace from a string.\"}, {\"name\": \"test_multiline_comment_prefixes_every_line\", \"basis\": \"docstring\", \"evidence\": \"A multiline string produces one ``#``-prefixed line per line so that the\\n    result is still valid TOML.\"}, {\"name\": \"test_registered_encoder_is_used_until_unregistered\", \"basis\": \"docstring\", \"evidence\": \"Add a custom encoder, which should be a function that will be called\\n    if the value can't otherwise be converted.\"}, {\"name\": \"test_unregistering_unknown_encoder_is_ignored\", \"basis\": \"current_behaviour\", \"evidence\": \"with contextlib.suppress(ValueError):\"}]}",
+      "stop_reason": "end_turn",
+      "usage": {
+        "input_tokens": 2,
+        "output_tokens": 8129,
+        "cache_write_tokens": 5439,
+        "cache_read_tokens": 1076
+      },
+      "list_price_usd": 0.1031576
+    }
+  ],
+  "kept": [
+    {
+      "name": "test_parse_and_loads_give_document_that_keeps_layout",
+      "basis": "docstring",
+      "evidence": "Parses a string or bytes into a TOMLDocument."
+    },
+    {
+      "name": "test_load_reads_text_and_binary_streams",
+      "basis": "signature",
+      "evidence": "def load(fp: IO[str] | IO[bytes]) -> TOMLDocument:"
+    },
+    {
+      "name": "test_dump_writes_mapping_with_requested_order",
+      "basis": "docstring",
+      "evidence": ":param sort_keys: if true, sort the keys in alphabetic order"
+    },
+    {
+      "name": "test_dumps_sorts_parsed_document",
+      "basis": "docstring",
+      "evidence": ":param sort_keys: if true, sort the keys in alphabetic order"
+    },
+    {
+      "name": "test_dumps_sorts_table_items",
+      "basis": "docstring",
+      "evidence": ":param sort_keys: if true, sort the keys in alphabetic order"
+    },
+    {
+      "name": "test_dumps_uses_as_string_of_wrapper_object",
+      "basis": "comment",
+      "evidence": "preserves the original layout, which re-encoding through a plain"
+    },
+    {
+      "name": "test_dumps_rejects_non_mapping",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_document_returns_new_empty_instance",
+      "basis": "docstring",
+      "evidence": "Returns a new TOMLDocument instance."
+    },
+    {
+      "name": "test_integer_from_string_preserves_text",
+      "basis": "docstring",
+      "evidence": "the original text is then preserved verbatim so grouping"
+    },
+    {
+      "name": "test_integer_rejects_invalid_literal",
+      "basis": "docstring",
+      "evidence": "Anything else\n    raises ``ValueError``."
+    },
+    {
+      "name": "test_number_from_number",
+      "basis": "docstring",
+      "evidence": "Create an integer item from a number or string."
+    },
+    {
+      "name": "test_float_from_string",
+      "basis": "docstring",
+      "evidence": "Create an float item from a number or string."
+    },
+    {
+      "name": "test_boolean",
+      "basis": "docstring",
+      "evidence": "Turn `true` or `false` into a boolean item."
+    },
+    {
+      "name": "test_string_round_trips_through_toml",
+      "basis": "docstring",
+      "evidence": "Dumping produces a TOML string that faithfully represents the given string."
+    },
+    {
+      "name": "test_string_without_escaping_uses_text_verbatim",
+      "basis": "docstring",
+      "evidence": "the given string is used verbatim for the content of the TOML string."
+    },
+    {
+      "name": "test_temporal_item_from_string",
+      "basis": "docstring",
+      "evidence": "Create a TOML datetime."
+    },
+    {
+      "name": "test_temporal_item_rejects_wrong_or_impossible_value",
+      "basis": "signature",
+      "evidence": "def date(raw: str) -> Date:"
+    },
+    {
+      "name": "test_array_from_string_and_by_extending",
+      "basis": "docstring",
+      "evidence": ">>> array(\"[1, 2, 3]\")  # Create from a string\n    [1, 2, 3]"
+    },
+    {
+      "name": "test_array_rejects_non_array",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_super_table_renders_only_child_header",
+      "basis": "docstring",
+      "evidence": ">>> print(doc.as_string())\n    [foo.bar]\n    x = 1"
+    },
+    {
+      "name": "test_inline_table_renders_on_one_line",
+      "basis": "docstring",
+      "evidence": ">>> print(table.as_string())\n    {x = 1, y = 2}"
+    },
+    {
+      "name": "test_aot_renders_array_of_tables",
+      "basis": "docstring",
+      "evidence": ">>> print(doc.as_string())\n    [[foo]]\n    x = 1"
+    },
+    {
+      "name": "test_key_builds_simple_and_dotted_keys",
+      "basis": "docstring",
+      "evidence": "When a list of string is given,\n    it will create a dotted key."
+    },
+    {
+      "name": "test_value_parses_simple_value",
+      "basis": "docstring",
+      "evidence": "Parse a simple value from a string."
+    },
+    {
+      "name": "test_value_rejects_trailing_content",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_key_value_allows_trailing_whitespace_or_comment",
+      "basis": "docstring",
+      "evidence": "Anything other than whitespace or a comment after the pair is an error,"
+    },
+    {
+      "name": "test_key_value_rejects_extra_content",
+      "basis": "docstring",
+      "evidence": "Anything other than whitespace or a comment after the pair is an error,"
+    },
+    {
+      "name": "test_whitespace_and_newline_items",
+      "basis": "docstring",
+      "evidence": "Create a whitespace from a string."
+    },
+    {
+      "name": "test_multiline_comment_prefixes_every_line",
+      "basis": "docstring",
+      "evidence": "A multiline string produces one ``#``-prefixed line per line so that the\n    result is still valid TOML."
+    },
+    {
+      "name": "test_registered_encoder_is_used_until_unregistered",
+      "basis": "docstring",
+      "evidence": "Add a custom encoder, which should be a function that will be called\n    if the value can't otherwise be converted."
+    },
+    {
+      "name": "test_unregistering_unknown_encoder_is_ignored",
+      "basis": "current_behaviour",
+      "evidence": ""
+    }
+  ],
+  "unchecked": [
+    "test_unregistering_unknown_encoder_is_ignored"
+  ],
+  "set_aside": []
+}

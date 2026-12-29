@@ -1,0 +1,31 @@
+{
+  "entry": {
+    "name": "werkzeug-proxy_fix",
+    "set": "modules",
+    "repo": "https://github.com/pallets/werkzeug",
+    "release": "main branch, December 2026",
+    "commit": "48d43973bb934b4dd918a071f88c59deea84fdf0",
+    "module": "src/werkzeug/middleware/proxy_fix.py",
+    "own_tests": "tests/middleware/test_proxy_fix.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 10,
+  "recorded": 1,
+  "set_aside": {
+    "test_invalid_port_is_ignored": "possible_bug"
+  },
+  "coverage_before": 14.814814814814815,
+  "coverage": 100.0,
+  "requests": 2,
+  "tokens": 19836,
+  "list_price_usd": 0.09638349999999998
+}

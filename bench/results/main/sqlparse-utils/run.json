@@ -1,0 +1,166 @@
+{
+  "model": "claude-sonnet-5-6",
+  "billed": false,
+  "list_price_usd": 0.12149280000000001,
+  "material": "<file path=\"tests/conftest.py\" role=\"shared fixtures\">\n\"\"\"Helpers for testing.\"\"\"\n\nimport io\nimport os\n\nimport pytest\n\nDIR_PATH = os.path.dirname(__file__)\nFILES_DIR = os.path.join(DIR_PATH, 'files')\n\n\n@pytest.fixture()\ndef filepath():\n    \"\"\"Returns full file path for test files.\"\"\"\n\n    def make_filepath(filename):\n        # https://stackoverflow.com/questions/18011902/py-test-pass-a-parameter-to-a-fixture-function\n        # Alternate solution is to use parametrization `indirect=True`\n        # https://stackoverflow.com/questions/18011902/py-test-pass-a-parameter-to-a-fixture-function/33879151#33879151\n        # Syntax is noisy and requires specific variable names\n        return os.path.join(FILES_DIR, filename)\n\n    return make_filepath\n\n\n@pytest.fixture()\ndef load_file(filepath):\n    \"\"\"Opens filename with encoding and return its contents.\"\"\"\n\n    def make_load_file(filename, encoding='utf-8'):\n        # https://stackoverflow.com/questions/18011902/py-test-pass-a-parameter-to-a-fixture-function\n        # Alternate solution is to use parametrization `indirect=True`\n        # https://stackoverflow.com/questions/18011902/py-test-pass-a-parameter-to-a-fixture-function/33879151#33879151\n        # Syntax is noisy and requires specific variable names\n        # And seems to be limited to only 1 argument.\n        with open(filepath(filename), encoding=encoding) as f:\n            return f.read().strip()\n\n    return make_load_file\n\n\n@pytest.fixture()\ndef get_stream(filepath):\n    def make_stream(filename, encoding='utf-8'):\n        return open(filepath(filename), encoding=encoding)\n\n    return make_stream\n\n</file>\n\n<file path=\"sqlparse\\utils.py\" role=\"module to test\">\n#\n# Copyright (C) 2009-2020 the sqlparse authors and contributors\n# <see AUTHORS file>\n#\n# This module is part of python-sqlparse and is released under\n# the BSD License: https://opensource.org/licenses/BSD-3-Clause\n\nimport itertools\nimport re\nfrom collections import deque\nfrom contextlib import contextmanager\n\n_UNQUOTED_TEXT = re.compile(r'[^\\r\\n\\'\"]+')\n# Content of a quoted string. A backslash escapes the next character,\n# except for a newline.\n_STRING_CONTENT = {\n    '\"': re.compile(r'(?:[^\"\\\\]|\\\\.)*'),\n    \"'\": re.compile(r\"(?:[^'\\\\]|\\\\.)*\"),\n}\n\n\ndef split_unquoted_newlines(stmt):\n    \"\"\"Split a string on all unquoted newlines.\n\n    Unlike str.splitlines(), this will ignore CR/LF/CR+LF if the requisite\n    character is inside of a string. A quote that is never closed is\n    treated as plain text.\"\"\"\n    text = str(stmt)\n    length = len(text)\n    lines = []\n    line_start = pos = 0\n    # Searching the end of a string that is never closed scans up to some\n    # position. Every later quote of the same kind before that position\n    # can't be closed either, so remember it instead of scanning again.\n    # Otherwise many unclosed quotes take quadratic time\n    # (GHSA-3r5h-5jcg-gmgg).\n    unclosed_before = {'\"': 0, \"'\": 0}\n    while pos < length:\n        char = text[pos]\n        if char in '\\r\\n':\n            lines.append(text[line_start:pos])\n            pos += 2 if text.startswith('\\r\\n', pos) else 1\n            line_start = pos\n        elif char in unclosed_before:\n            if pos >= unclosed_before[char]:\n                end = _STRING_CONTENT[char].match(text, pos + 1).end()\n                if end < length and text[end] == char:\n                    pos = end + 1\n                    continue\n                unclosed_before[char] = end\n            pos += 1\n        else:\n            pos = _UNQUOTED_TEXT.match(text, pos).end()\n    lines.append(text[line_start:])\n    return lines\n\n\ndef remove_quotes(val):\n    \"\"\"Helper that removes surrounding quotes from strings.\"\"\"\n    if val is None:\n        return\n    if val[0] in ('\"', \"'\", '`') and val[0] == val[-1]:\n        val = val[1:-1]\n    return val\n\n\ndef recurse(*cls):\n    \"\"\"Function decorator to help with recursion\n\n    :param cls: Classes to not recurse over\n    :return: function\n    \"\"\"\n    def wrap(f):\n        def wrapped_f(tlist):\n            for sgroup in tlist.get_sublists():\n                if not isinstance(sgroup, cls):\n                    wrapped_f(sgroup)\n            f(tlist)\n\n        return wrapped_f\n\n    return wrap\n\n\ndef imt(token, i=None, m=None, t=None):\n    \"\"\"Helper function to simplify comparisons Instance, Match and TokenType\n    :param token:\n    :param i: Class or Tuple/List of Classes\n    :param m: Tuple of TokenType & Value. Can be list of Tuple for multiple\n    :param t: TokenType or Tuple/List of TokenTypes\n    :return:  bool\n    \"\"\"\n    if token is None:\n        return False\n    if i and isinstance(token, i):\n        return True\n    if m:\n        if isinstance(m, list):\n            if any(token.match(*pattern) for pattern in m):\n                return True\n        elif token.match(*m):\n            return True\n    if t:\n        if isinstance(t, list):\n            if any(token.ttype in ttype for ttype in t):\n                return True\n        elif token.ttype in t:\n            return True\n    return False\n\n\ndef consume(iterator, n):\n    \"\"\"Advance the iterator n-steps ahead. If n is none, consume entirely.\"\"\"\n    deque(itertools.islice(iterator, n), maxlen=0)\n\n\n@contextmanager\ndef offset(filter_, n=0):\n    filter_.offset += n\n    yield\n    filter_.offset -= n\n\n\n@contextmanager\ndef indent(filter_, n=1):\n    filter_.indent += n\n    yield\n    filter_.indent -= n\n\n</file>",
+  "requests": [
+    {
+      "step": "draft",
+      "task": "Write a pytest file for `sqlparse.utils`. It will be saved as tests/test_sqlparse_utils.py. Return the complete file in `code`, and one entry in `cases` for each test function.",
+      "answer": "{\"code\": \"\\\"\\\"\\\"Tests for sqlparse.utils.\\\"\\\"\\\"\\n\\nimport pytest\\n\\nfrom sqlparse import utils\\n\\n\\nclass FakeToken:\\n    \\\"\\\"\\\"Minimal token offering the attributes that imt() reads.\\\"\\\"\\\"\\n\\n    def __init__(self, ttype=None, value=''):\\n        self.ttype = ttype\\n        self.value = value\\n\\n    def match(self, ttype, value):\\n        return self.ttype == ttype and self.value == value\\n\\n\\nclass Group:\\n    \\\"\\\"\\\"Minimal token list offering get_sublists().\\\"\\\"\\\"\\n\\n    def __init__(self, name, *children):\\n        self.name = name\\n        self.children = children\\n\\n    def get_sublists(self):\\n        return iter(self.children)\\n\\n\\nclass SkippedGroup(Group):\\n    pass\\n\\n\\nclass Holder:\\n    offset = 10\\n    indent = 10\\n\\n\\n@pytest.mark.parametrize('text, expected', [\\n    ('a\\\\nb', ['a', 'b']),\\n    ('a\\\\rb', ['a', 'b']),\\n    ('a\\\\r\\\\nb', ['a', 'b']),\\n    ('a\\\\n\\\\nb', ['a', '', 'b']),\\n    ('a\\\\n\\\\rb', ['a', '', 'b']),\\n])\\ndef test_split_on_each_newline_style(text, expected):\\n    assert utils.split_unquoted_newlines(text) == expected\\n\\n\\n@pytest.mark.parametrize('quoted', [\\n    \\\"'a\\\\nb'\\\",\\n    '\\\"a\\\\rb\\\"',\\n    \\\"'a\\\\r\\\\nb'\\\",\\n    '\\\"it\\\\'s\\\\nhere\\\"',\\n    \\\"'say \\\\\\\"\\\\nhi'\\\",\\n])\\ndef test_split_keeps_newlines_inside_strings(quoted):\\n    text = 'x ' + quoted + ' y\\\\nz'\\n    assert utils.split_unquoted_newlines(text) == ['x ' + quoted + ' y', 'z']\\n\\n\\n@pytest.mark.parametrize('quoted', [\\n    \\\"'a\\\\\\\\'\\\\nb'\\\",\\n    '\\\"a\\\\\\\\\\\"\\\\nb\\\"',\\n])\\ndef test_split_escaped_quote_does_not_close_string(quoted):\\n    assert utils.split_unquoted_newlines(quoted + '\\\\nz') == [quoted, 'z']\\n\\n\\ndef test_split_escaped_backslash_lets_quote_close_string():\\n    text = \\\"'a\\\\\\\\\\\\\\\\'\\\\nb\\\"\\n    assert utils.split_unquoted_newlines(text) == [\\\"'a\\\\\\\\\\\\\\\\'\\\", 'b']\\n\\n\\n@pytest.mark.parametrize('text, expected', [\\n    (\\\"it's\\\\nfine\\\", [\\\"it's\\\", 'fine']),\\n    ('a \\\"b\\\\nc\\\\nd', ['a \\\"b', 'c', 'd']),\\n    ('\\\"a\\\\n\\\\'b\\\\nc\\\\'\\\\nd', ['\\\"a', \\\"'b\\\\nc'\\\", 'd']),\\n    ('\\\"\\\\\\\\\\\"\\\\\\\\\\\"\\\\\\\\\\\"\\\\nx', ['\\\"\\\\\\\\\\\"\\\\\\\\\\\"\\\\\\\\\\\"', 'x']),\\n])\\ndef test_split_treats_unclosed_quote_as_plain_text(text, expected):\\n    assert utils.split_unquoted_newlines(text) == expected\\n\\n\\n@pytest.mark.parametrize('text, expected', [\\n    ('', ['']),\\n    ('a\\\\n', ['a', '']),\\n])\\ndef test_split_empty_and_trailing_newline(text, expected):\\n    assert utils.split_unquoted_newlines(text) == expected\\n\\n\\n@pytest.mark.parametrize('value, expected', [\\n    (\\\"'abc'\\\", 'abc'),\\n    ('\\\"abc\\\"', 'abc'),\\n    ('`abc`', 'abc'),\\n    (\\\"''\\\", ''),\\n    ('abc', 'abc'),\\n    ('\\\\'abc\\\"', '\\\\'abc\\\"'),\\n    (\\\"'abc\\\", \\\"'abc\\\"),\\n    (\\\"abc'\\\", \\\"abc'\\\"),\\n])\\ndef test_remove_quotes_strips_only_surrounding_quotes(value, expected):\\n    assert utils.remove_quotes(value) == expected\\n\\n\\ndef test_remove_quotes_none():\\n    assert utils.remove_quotes(None) is None\\n\\n\\ndef test_remove_quotes_empty_string():\\n    assert utils.remove_quotes('') == ''\\n\\n\\n@pytest.mark.parametrize('value', [\\\"'\\\", '\\\"', '`'])\\ndef test_remove_quotes_keeps_lone_quote(value):\\n    assert utils.remove_quotes(value) == value\\n\\n\\ndef test_recurse_does_not_descend_into_excluded_classes():\\n    tree = Group(\\n        'root',\\n        Group('a', Group('a1')),\\n        SkippedGroup('skipped', Group('hidden')),\\n    )\\n    seen = []\\n\\n    @utils.recurse(SkippedGroup)\\n    def visit(tlist):\\n        seen.append(tlist.name)\\n\\n    visit(tree)\\n\\n    assert sorted(seen) == ['a', 'a1', 'root']\\n\\n\\ndef test_recurse_visits_children_before_parent():\\n    tree = Group('root', Group('a', Group('a1')), Group('b'))\\n    seen = []\\n\\n    @utils.recurse()\\n    def visit(tlist):\\n        seen.append(tlist.name)\\n\\n    visit(tree)\\n\\n    assert seen == ['a1', 'a', 'b', 'root']\\n\\n\\n@pytest.mark.parametrize('classes, expected', [\\n    (int, False),\\n    (FakeToken, True),\\n    ((int, FakeToken), True),\\n    ((int, str), False),\\n])\\ndef test_imt_instance_class_or_tuple(classes, expected):\\n    assert utils.imt(FakeToken(), i=classes) is expected\\n\\n\\ndef test_imt_instance_list_of_classes():\\n    assert utils.imt(FakeToken(), i=[int, FakeToken]) is True\\n\\n\\n@pytest.mark.parametrize('pattern, expected', [\\n    (('kw', 'SELECT'), True),\\n    (('kw', 'FROM'), False),\\n    ([('kw', 'FROM'), ('kw', 'SELECT')], True),\\n    ([('kw', 'FROM'), ('name', 'SELECT')], False),\\n])\\ndef test_imt_match_pattern(pattern, expected):\\n    token = FakeToken('kw', 'SELECT')\\n    assert utils.imt(token, m=pattern) is expected\\n\\n\\n@pytest.mark.parametrize('types, expected', [\\n    ({'kw', 'kw.dml'}, True),\\n    ({'name'}, False),\\n    (('name', 'kw.dml'), True),\\n    ([{'name'}, {'kw.dml'}], True),\\n    ([{'name'}, {'punct'}], False),\\n])\\ndef test_imt_token_type(types, expected):\\n    assert utils.imt(FakeToken('kw.dml'), t=types) is expected\\n\\n\\ndef test_imt_any_criterion_is_enough():\\n    token = FakeToken('kw', 'SELECT')\\n    result = utils.imt(token, i=int, m=('kw', 'FROM'), t={'kw'})\\n    assert result is True\\n\\n\\n@pytest.mark.parametrize('token', [None, FakeToken('kw')])\\ndef test_imt_without_match_returns_false(token):\\n    assert utils.imt(token) is False\\n\\n\\n@pytest.mark.parametrize('n, remaining', [\\n    (0, [0, 1, 2, 3]),\\n    (2, [2, 3]),\\n    (10, []),\\n    (None, []),\\n])\\ndef test_consume_advances_iterator(n, remaining):\\n    iterator = iter(range(4))\\n    utils.consume(iterator, n)\\n    assert list(iterator) == remaining\\n\\n\\n# Restoring the value after an exception in the block is not specified\\n# anywhere, so it is deliberately left untested.\\n@pytest.mark.parametrize('manager, attr, args, inside', [\\n    (utils.offset, 'offset', (), 10),\\n    (utils.offset, 'offset', (4,), 14),\\n    (utils.indent, 'indent', (), 11),\\n    (utils.indent, 'indent', (3,), 13),\\n])\\ndef test_offset_and_indent_apply_only_within_block(manager, attr, args,\\n                                                   inside):\\n    holder = Holder()\\n    with manager(holder, *args):\\n        assert getattr(holder, attr) == inside\\n    assert getattr(holder, attr) == 10\\n\", \"cases\": [{\"name\": \"test_split_on_each_newline_style\", \"basis\": \"docstring\", \"evidence\": \"Split a string on all unquoted newlines.\"}, {\"name\": \"test_split_keeps_newlines_inside_strings\", \"basis\": \"docstring\", \"evidence\": \"this will ignore CR/LF/CR+LF if the requisite\\n    character is inside of a string.\"}, {\"name\": \"test_split_escaped_quote_does_not_close_string\", \"basis\": \"comment\", \"evidence\": \"A backslash escapes the next character,\"}, {\"name\": \"test_split_escaped_backslash_lets_quote_close_string\", \"basis\": \"comment\", \"evidence\": \"A backslash escapes the next character,\"}, {\"name\": \"test_split_treats_unclosed_quote_as_plain_text\", \"basis\": \"docstring\", \"evidence\": \"A quote that is never closed is\\n    treated as plain text.\"}, {\"name\": \"test_split_empty_and_trailing_newline\", \"basis\": \"current_behaviour\", \"evidence\": \"lines.append(text[line_start:])\"}, {\"name\": \"test_remove_quotes_strips_only_surrounding_quotes\", \"basis\": \"docstring\", \"evidence\": \"Helper that removes surrounding quotes from strings.\"}, {\"name\": \"test_remove_quotes_none\", \"basis\": \"current_behaviour\", \"evidence\": \"if val is None:\"}, {\"name\": \"test_remove_quotes_empty_string\", \"basis\": \"docstring\", \"evidence\": \"Helper that removes surrounding quotes from strings.\"}, {\"name\": \"test_remove_quotes_keeps_lone_quote\", \"basis\": \"docstring\", \"evidence\": \"Helper that removes surrounding quotes from strings.\"}, {\"name\": \"test_recurse_does_not_descend_into_excluded_classes\", \"basis\": \"docstring\", \"evidence\": \":param cls: Classes to not recurse over\"}, {\"name\": \"test_recurse_visits_children_before_parent\", \"basis\": \"current_behaviour\", \"evidence\": \"wrapped_f(sgroup)\"}, {\"name\": \"test_imt_instance_class_or_tuple\", \"basis\": \"docstring\", \"evidence\": \":param i: Class or Tuple/List of Classes\"}, {\"name\": \"test_imt_instance_list_of_classes\", \"basis\": \"docstring\", \"evidence\": \":param i: Class or Tuple/List of Classes\"}, {\"name\": \"test_imt_match_pattern\", \"basis\": \"docstring\", \"evidence\": \":param m: Tuple of TokenType & Value. Can be list of Tuple for multiple\"}, {\"name\": \"test_imt_token_type\", \"basis\": \"docstring\", \"evidence\": \":param t: TokenType or Tuple/List of TokenTypes\"}, {\"name\": \"test_imt_any_criterion_is_enough\", \"basis\": \"current_behaviour\", \"evidence\": \"if i and isinstance(token, i):\"}, {\"name\": \"test_imt_without_match_returns_false\", \"basis\": \"current_behaviour\", \"evidence\": \"if token is None:\"}, {\"name\": \"test_consume_advances_iterator\", \"basis\": \"docstring\", \"evidence\": \"Advance the iterator n-steps ahead. If n is none, consume entirely.\"}, {\"name\": \"test_offset_and_indent_apply_only_within_block\", \"basis\": \"current_behaviour\", \"evidence\": \"filter_.offset -= n\"}]}",
+      "stop_reason": "end_turn",
+      "usage": {
+        "input_tokens": 2,
+        "output_tokens": 5988,
+        "cache_write_tokens": 2792,
+        "cache_read_tokens": 1076
+      },
+      "list_price_usd": 0.0711596
+    },
+    {
+      "step": "triage",
+      "task": "These tests failed. For each one, decide whether the test is wrong or the module is.\n\nJudge only by what the module is meant to do: docstrings, comments, signatures, documentation, and how other code uses it. What the code does now is not evidence of what it should do, because the question is whether the code is right.\n\n- \"code_wrong\": the evidence supports what the test expects.\n- \"test_wrong\": the evidence contradicts what the test expects, or the test itself is broken, for example by a bad setup or a wrong call.\n- \"unclear\": there is no evidence either way.\n\nIn `quote`, copy the exact words that settle it from the files above. Leave it empty if there are none.\n\n<test name=\"test_remove_quotes_empty_string\">\ndef test_remove_quotes_empty_string():\n    assert utils.remove_quotes('') == ''\n\n<basis>docstring: Helper that removes surrounding quotes from strings.</basis>\n<problem>\ntests/test_sqlparse_utils.py:112: in test_remove_quotes_empty_string\n    assert utils.remove_quotes('') == ''\n           ^^^^^^^^^^^^^^^^^^^^^^^\nsqlparse/utils.py:62: in remove_quotes\n    if val[0] in ('\"', \"'\", '`') and val[0] == val[-1]:\n       ^^^^^^\nE   IndexError: string index out of range\n</problem>\n</test>\n\n<test name=\"test_remove_quotes_keeps_lone_quote\">\n@pytest.mark.parametrize('value', [\"'\", '\"', '`'])\ndef test_remove_quotes_keeps_lone_quote(value):\n    assert utils.remove_quotes(value) == value\n\n<basis>docstring: Helper that removes surrounding quotes from strings.</basis>\n<problem>\ntests/test_sqlparse_utils.py:117: in test_remove_quotes_keeps_lone_quote\n    assert utils.remove_quotes(value) == value\nE   AssertionError: assert '' == '`'\nE     \nE     - `\n</problem>\n</test>\n\n<test name=\"test_imt_instance_list_of_classes\">\ndef test_imt_instance_list_of_classes():\n    assert utils.imt(FakeToken(), i=[int, FakeToken]) is True\n\n<basis>docstring: :param i: Class or Tuple/List of Classes</basis>\n<problem>\ntests/test_sqlparse_utils.py:161: in test_imt_instance_list_of_classes\n    assert utils.imt(FakeToken(), i=[int, FakeToken]) is True\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nsqlparse/utils.py:95: in imt\n    if i and isinstance(token, i):\n             ^^^^^^^^^^^^^^^^^^^^\nE   TypeError: isinstance() arg 2 must be a type, a tuple of types, or a union\n</problem>\n</test>",
+      "answer": "{\"verdicts\": [{\"name\": \"test_remove_quotes_empty_string\", \"verdict\": \"code_wrong\", \"quote\": \"Helper that removes surrounding quotes from strings.\", \"reason\": \"An empty string is a string with no surrounding quotes, so it should come back unchanged. The function instead indexes val[0] and raises IndexError. Only None is guarded, and nothing documents that input must be non-empty.\"}, {\"name\": \"test_remove_quotes_keeps_lone_quote\", \"verdict\": \"code_wrong\", \"quote\": \"Helper that removes surrounding quotes from strings.\", \"reason\": \"Surrounding quotes means a pair, one at each end. A single quote character is not a pair, but the code treats it as both the opening and closing quote and returns an empty string, losing the character.\"}, {\"name\": \"test_imt_instance_list_of_classes\", \"verdict\": \"code_wrong\", \"quote\": \":param i: Class or Tuple/List of Classes\", \"reason\": \"The docstring says a list of classes is accepted for i. The code passes the list straight to isinstance, which raises TypeError.\"}]}",
+      "stop_reason": "end_turn",
+      "usage": {
+        "input_tokens": 2,
+        "output_tokens": 647,
+        "cache_write_tokens": 3708,
+        "cache_read_tokens": 1079
+      },
+      "list_price_usd": 0.0214139
+    },
+    {
+      "step": "repair",
+      "task": "Rewrite these tests to fix the problem given for each one.\n\nReturn each test as a complete function with the same name, including its decorators. List any import lines it newly needs in `imports`. Keep what the test sets out to check: do not remove assertions or loosen them. An expected value may change only to one that the quoted evidence supports, unless the test's basis is \"current_behaviour\".\n\n<test name=\"test_consume_advances_iterator\">\n@pytest.mark.parametrize('n, remaining', [\n    (0, [0, 1, 2, 3]),\n    (2, [2, 3]),\n    (10, []),\n    (None, []),\n])\ndef test_consume_advances_iterator(n, remaining):\n    iterator = iter(range(4))\n    utils.consume(iterator, n)\n    assert list(iterator) == remaining\n\n<basis>docstring: Advance the iterator n-steps ahead. If n is none, consume entirely.</basis>\n<problem>\nIt still passes when the module is broken in these ways:\n- line 114: 0 -> (0 + 1)\n</problem>\n</test>",
+      "answer": "{\"fixes\": [{\"name\": \"test_consume_advances_iterator\", \"code\": \"@pytest.mark.parametrize('n, remaining', [\\n    (0, [0, 1, 2, 3]),\\n    (2, [2, 3]),\\n    (10, []),\\n    (None, []),\\n])\\ndef test_consume_advances_iterator(n, remaining):\\n    iterator = iter(range(4))\\n    utils.consume(iterator, n)\\n    assert list(iterator) == remaining\\n\\n    # The docstring covers only how far the iterator advances. Releasing\\n    # each skipped item straight away is current behaviour (relies on\\n    # CPython reference counting).\\n    class Item:\\n        pass\\n\\n    retained = []\\n\\n    def items():\\n        for _ in range(4):\\n            item = Item()\\n            ref = weakref.ref(item)\\n            yield item\\n            del item\\n            retained.append(ref() is not None)\\n\\n    utils.consume(items(), n)\\n    assert not any(retained)\", \"imports\": [\"import weakref\"], \"basis\": \"current_behaviour\", \"evidence\": \"deque(itertools.islice(iterator, n), maxlen=0)\"}]}",
+      "stop_reason": "end_turn",
+      "usage": {
+        "input_tokens": 2,
+        "output_tokens": 1650,
+        "cache_write_tokens": 3076,
+        "cache_read_tokens": 1113
+      },
+      "list_price_usd": 0.028919300000000002
+    }
+  ],
+  "kept": [
+    {
+      "name": "test_split_on_each_newline_style",
+      "basis": "docstring",
+      "evidence": "Split a string on all unquoted newlines."
+    },
+    {
+      "name": "test_split_keeps_newlines_inside_strings",
+      "basis": "docstring",
+      "evidence": "this will ignore CR/LF/CR+LF if the requisite\n    character is inside of a string."
+    },
+    {
+      "name": "test_split_escaped_quote_does_not_close_string",
+      "basis": "comment",
+      "evidence": "A backslash escapes the next character,"
+    },
+    {
+      "name": "test_split_escaped_backslash_lets_quote_close_string",
+      "basis": "comment",
+      "evidence": "A backslash escapes the next character,"
+    },
+    {
+      "name": "test_split_treats_unclosed_quote_as_plain_text",
+      "basis": "docstring",
+      "evidence": "A quote that is never closed is\n    treated as plain text."
+    },
+    {
+      "name": "test_split_empty_and_trailing_newline",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_remove_quotes_strips_only_surrounding_quotes",
+      "basis": "docstring",
+      "evidence": "Helper that removes surrounding quotes from strings."
+    },
+    {
+      "name": "test_remove_quotes_none",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_recurse_does_not_descend_into_excluded_classes",
+      "basis": "docstring",
+      "evidence": ":param cls: Classes to not recurse over"
+    },
+    {
+      "name": "test_recurse_visits_children_before_parent",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_imt_instance_class_or_tuple",
+      "basis": "docstring",
+      "evidence": ":param i: Class or Tuple/List of Classes"
+    },
+    {
+      "name": "test_imt_match_pattern",
+      "basis": "docstring",
+      "evidence": ":param m: Tuple of TokenType & Value. Can be list of Tuple for multiple"
+    },
+    {
+      "name": "test_imt_token_type",
+      "basis": "docstring",
+      "evidence": ":param t: TokenType or Tuple/List of TokenTypes"
+    },
+    {
+      "name": "test_imt_any_criterion_is_enough",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_imt_without_match_returns_false",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_offset_and_indent_apply_only_within_block",
+      "basis": "current_behaviour",
+      "evidence": ""
+    }
+  ],
+  "unchecked": [
+    "test_offset_and_indent_apply_only_within_block"
+  ],
+  "set_aside": [
+    {
+      "name": "test_remove_quotes_empty_string",
+      "fate": "possible_bug",
+      "reason": "An empty string is a string with no surrounding quotes, so it should come back unchanged. The function instead indexes val[0] and raises IndexError. Only None is guarded, and nothing documents that input must be non-empty.",
+      "code": "\"\"\"Tests for sqlparse.utils.\"\"\"\n\nimport pytest\n\nfrom sqlparse import utils\n\n\nclass FakeToken:\n    \"\"\"Minimal token offering the attributes that imt() reads.\"\"\"\n\n    def __init__(self, ttype=None, value=''):\n        self.ttype = ttype\n        self.value = value\n\n    def match(self, ttype, value):\n        return self.ttype == ttype and self.value == value\n\n\nclass Group:\n    \"\"\"Minimal token list offering get_sublists().\"\"\"\n\n    def __init__(self, name, *children):\n        self.name = name\n        self.children = children\n\n    def get_sublists(self):\n        return iter(self.children)\n\n\nclass SkippedGroup(Group):\n    pass\n\n\nclass Holder:\n    offset = 10\n    indent = 10\n\n\ndef test_remove_quotes_empty_string():\n    assert utils.remove_quotes('') == ''\n\n\n# Restoring the value after an exception in the block is not specified\n# anywhere, so it is deliberately left untested.\n",
+      "quote": "Helper that removes surrounding quotes from strings.",
+      "failure": "tests/test_sqlparse_utils.py:112: in test_remove_quotes_empty_string\n    assert utils.remove_quotes('') == ''\n           ^^^^^^^^^^^^^^^^^^^^^^^\nsqlparse/utils.py:62: in remove_quotes\n    if val[0] in ('\"', \"'\", '`') and val[0] == val[-1]:\n       ^^^^^^\nE   IndexError: string index out of range"
+    },
+    {
+      "name": "test_remove_quotes_keeps_lone_quote",
+      "fate": "possible_bug",
+      "reason": "Surrounding quotes means a pair, one at each end. A single quote character is not a pair, but the code treats it as both the opening and closing quote and returns an empty string, losing the character.",
+      "code": "\"\"\"Tests for sqlparse.utils.\"\"\"\n\nimport pytest\n\nfrom sqlparse import utils\n\n\nclass FakeToken:\n    \"\"\"Minimal token offering the attributes that imt() reads.\"\"\"\n\n    def __init__(self, ttype=None, value=''):\n        self.ttype = ttype\n        self.value = value\n\n    def match(self, ttype, value):\n        return self.ttype == ttype and self.value == value\n\n\nclass Group:\n    \"\"\"Minimal token list offering get_sublists().\"\"\"\n\n    def __init__(self, name, *children):\n        self.name = name\n        self.children = children\n\n    def get_sublists(self):\n        return iter(self.children)\n\n\nclass SkippedGroup(Group):\n    pass\n\n\nclass Holder:\n    offset = 10\n    indent = 10\n\n\n@pytest.mark.parametrize('value', [\"'\", '\"', '`'])\ndef test_remove_quotes_keeps_lone_quote(value):\n    assert utils.remove_quotes(value) == value\n\n\n# Restoring the value after an exception in the block is not specified\n# anywhere, so it is deliberately left untested.\n",
+      "quote": "Helper that removes surrounding quotes from strings.",
+      "failure": "tests/test_sqlparse_utils.py:117: in test_remove_quotes_keeps_lone_quote\n    assert utils.remove_quotes(value) == value\nE   AssertionError: assert '' == '`'\nE     \nE     - `"
+    },
+    {
+      "name": "test_imt_instance_list_of_classes",
+      "fate": "possible_bug",
+      "reason": "The docstring says a list of classes is accepted for i. The code passes the list straight to isinstance, which raises TypeError.",
+      "code": "\"\"\"Tests for sqlparse.utils.\"\"\"\n\nimport pytest\n\nfrom sqlparse import utils\n\n\nclass FakeToken:\n    \"\"\"Minimal token offering the attributes that imt() reads.\"\"\"\n\n    def __init__(self, ttype=None, value=''):\n        self.ttype = ttype\n        self.value = value\n\n    def match(self, ttype, value):\n        return self.ttype == ttype and self.value == value\n\n\nclass Group:\n    \"\"\"Minimal token list offering get_sublists().\"\"\"\n\n    def __init__(self, name, *children):\n        self.name = name\n        self.children = children\n\n    def get_sublists(self):\n        return iter(self.children)\n\n\nclass SkippedGroup(Group):\n    pass\n\n\nclass Holder:\n    offset = 10\n    indent = 10\n\n\ndef test_imt_instance_list_of_classes():\n    assert utils.imt(FakeToken(), i=[int, FakeToken]) is True\n\n\n# Restoring the value after an exception in the block is not specified\n# anywhere, so it is deliberately left untested.\n",
+      "quote": ":param i: Class or Tuple/List of Classes",
+      "failure": "tests/test_sqlparse_utils.py:161: in test_imt_instance_list_of_classes\n    assert utils.imt(FakeToken(), i=[int, FakeToken]) is True\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nsqlparse/utils.py:95: in imt\n    if i and isinstance(token, i):\n             ^^^^^^^^^^^^^^^^^^^^\nE   TypeError: isinstance() arg 2 must be a type, a tuple of types, or a union"
+    },
+    {
+      "name": "test_consume_advances_iterator",
+      "fate": "dropped",
+      "reason": "It still passes when the module is broken in these ways:\n- line 114: 0 -> (0 + 1)",
+      "code": "\"\"\"Tests for sqlparse.utils.\"\"\"\n\nimport pytest\n\nfrom sqlparse import utils\n\n\nclass FakeToken:\n    \"\"\"Minimal token offering the attributes that imt() reads.\"\"\"\n\n    def __init__(self, ttype=None, value=''):\n        self.ttype = ttype\n        self.value = value\n\n    def match(self, ttype, value):\n        return self.ttype == ttype and self.value == value\n\n\nclass Group:\n    \"\"\"Minimal token list offering get_sublists().\"\"\"\n\n    def __init__(self, name, *children):\n        self.name = name\n        self.children = children\n\n    def get_sublists(self):\n        return iter(self.children)\n\n\nclass SkippedGroup(Group):\n    pass\n\n\nclass Holder:\n    offset = 10\n    indent = 10\n\n\n@pytest.mark.parametrize('n, remaining', [\n    (0, [0, 1, 2, 3]),\n    (2, [2, 3]),\n    (10, []),\n    (None, []),\n])\ndef test_consume_advances_iterator(n, remaining):\n    iterator = iter(range(4))\n    utils.consume(iterator, n)\n    assert list(iterator) == remaining\n\n\n# Restoring the value after an exception in the block is not specified\n# anywhere, so it is deliberately left untested.\n",
+      "quote": "",
+      "failure": ""
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "entry": {
+    "name": "gunicorn-bug",
+    "set": "bugs",
+    "repo": "https://github.com/benoitc/gunicorn",
+    "release": "fixed on 2026-09-17",
+    "commit": "029ba7503977068572345ae6dd37f4f9371a2916",
+    "module": "gunicorn/sock.py",
+    "own_tests": "tests/test_sock.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": false,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 15,
+  "recorded": 5,
+  "set_aside": {
+    "test_ipv6_listener_uses_https_scheme_when_ssl": "dropped",
+    "test_address_in_use_retries_then_exits": "dropped",
+    "test_close_sockets_handles_abstract_namespace_socket": "dropped"
+  },
+  "coverage_before": 15.708812260536398,
+  "coverage": 79.3103448275862,
+  "requests": 4,
+  "tokens": 44716,
+  "list_price_usd": 0.23928929999999998
+}

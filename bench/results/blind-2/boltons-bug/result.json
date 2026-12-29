@@ -1,0 +1,33 @@
+{
+  "entry": {
+    "name": "boltons-bug",
+    "set": "bugs",
+    "repo": "https://github.com/mahmoud/boltons",
+    "release": "fixed on 2026-10-25",
+    "commit": "2ecf547be07e4458fa6b22129d208402392317c9",
+    "module": "boltons/excutils.py",
+    "own_tests": "tests/test_excutils.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": false,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 7,
+  "recorded": 3,
+  "set_aside": {
+    "test_str_when_cause_was_never_raised": "dropped",
+    "test_get_str_without_cause_returns_message": "dropped",
+    "test_str_when_source_of_cause_is_unavailable": "dropped"
+  },
+  "coverage_before": 15.11111111111111,
+  "coverage": 84.88888888888889,
+  "requests": 4,
+  "tokens": 42117,
+  "list_price_usd": 0.2108945
+}

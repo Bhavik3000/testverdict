@@ -1,0 +1,35 @@
+{
+  "entry": {
+    "name": "validators-bug",
+    "set": "bugs",
+    "repo": "https://github.com/python-validators/validators",
+    "release": "fixed on 2026-10-10",
+    "commit": "31a670b6344b33d915bb08358ff16080282514e9",
+    "module": "src/validators/country.py",
+    "own_tests": "tests/test_country.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 10,
+  "recorded": 0,
+  "set_aside": {
+    "test_calling_code_covers_all_countries": "possible_bug",
+    "test_country_code_covers_iso3166_letter_codes": "possible_bug",
+    "test_country_code_covers_holy_see_numeric": "possible_bug",
+    "test_currency_covers_iso4217_codes": "possible_bug",
+    "test_currency_accepts_symbols_when_not_skipped": "undecided"
+  },
+  "coverage_before": 19.11764705882353,
+  "coverage": 95.58823529411765,
+  "requests": 3,
+  "tokens": 38766,
+  "list_price_usd": 0.1495374
+}

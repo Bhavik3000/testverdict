@@ -1,0 +1,115 @@
+{
+  "model": "claude-sonnet-5-6",
+  "billed": false,
+  "list_price_usd": 0.060917599999999995,
+  "material": "<file path=\"tests/conftest.py\" role=\"shared fixtures\">\n# SPDX-License-Identifier: MIT OR Apache-2.0\n# This file is dual licensed under the terms of the Apache License, Version\n# 2.0, and the MIT License.  See the LICENSE file in the root of this\n# repository for complete details.\n\nimport logging\n\nfrom io import StringIO\n\nimport pytest\n\nimport structlog\n\nfrom structlog._log_levels import NAME_TO_LEVEL\nfrom structlog.testing import CapturingLogger\n\n\ntry:\n    import twisted\nexcept ImportError:\n    twisted = None\n\nLOGGER = logging.getLogger()\n\n\n@pytest.fixture(autouse=True)\ndef _ensure_logging_framework_not_altered():\n    \"\"\"\n    Prevents 'ValueError: I/O operation on closed file.' errors.\n    \"\"\"\n    before_handlers = list(LOGGER.handlers)\n    before_level = LOGGER.level\n\n    yield\n\n    LOGGER.handlers = before_handlers\n    LOGGER.setLevel(before_level)\n\n\n@pytest.fixture(name=\"sio\")\ndef _sio():\n    \"\"\"\n    A new StringIO instance.\n    \"\"\"\n    return StringIO()\n\n\n@pytest.fixture(name=\"event_dict\")\ndef _event_dict():\n    \"\"\"\n    An example event dictionary with multiple value types w/o the event itself.\n    \"\"\"\n\n    class A:\n        def __repr__(self):\n            return r\"<A(\\o/)>\"\n\n    return {\"a\": A(), \"b\": [3, 4], \"x\": 7, \"y\": \"test\", \"z\": (1, 2)}\n\n\n@pytest.fixture(\n    name=\"stdlib_log_method\",\n    params=[m for m in NAME_TO_LEVEL if m != \"notset\"],\n)\ndef _stdlib_log_methods(request):\n    return request.param\n\n\n@pytest.fixture(name=\"cl\")\ndef _cl():\n    return CapturingLogger()\n\n\n@pytest.fixture(autouse=True)\ndef _reset_config():\n    structlog.reset_defaults()\n\n</file>\n\n<file path=\"src\\structlog\\_base.py\" role=\"module to test\">\n# SPDX-License-Identifier: MIT OR Apache-2.0\n# This file is dual licensed under the terms of the Apache License, Version\n# 2.0, and the MIT License.  See the LICENSE file in the root of this\n# repository for complete details.\n\n\"\"\"\nLogger wrapper and helper class.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport sys\n\nfrom collections.abc import Iterable, Mapping, Sequence\nfrom typing import Any\n\nfrom structlog.exceptions import DropEvent\n\nfrom .typing import BindableLogger, Context, Processor, WrappedLogger\n\n\nif sys.version_info >= (3, 11):\n    from typing import Self\nelse:\n    from typing_extensions import Self\n\n\nclass BoundLoggerBase:\n    \"\"\"\n    Immutable context carrier.\n\n    Doesn't do any actual logging; examples for useful subclasses are:\n\n    - the generic `BoundLogger` that can wrap anything,\n    - `structlog.stdlib.BoundLogger`.\n    - `structlog.twisted.BoundLogger`,\n\n    See also `custom-wrappers`.\n    \"\"\"\n\n    _logger: WrappedLogger\n    \"\"\"\n    Wrapped logger.\n\n    .. note::\n\n        Despite underscore available **read-only** to custom wrapper classes.\n\n        See also `custom-wrappers`.\n    \"\"\"\n\n    def __init__(\n        self,\n        logger: WrappedLogger,\n        processors: Iterable[Processor],\n        context: Context,\n    ):\n        self._logger = logger\n        self._processors = processors\n        self._context = context\n\n    def __repr__(self) -> str:\n        return f\"<{self.__class__.__name__}(context={self._context!r}, processors={self._processors!r})>\"\n\n    def __eq__(self, other: object) -> bool:\n        try:\n            return self._context == other._context  # type: ignore[attr-defined]\n        except AttributeError:\n            return False\n\n    def __ne__(self, other: object) -> bool:\n        return not self.__eq__(other)\n\n    def bind(self, **new_values: Any) -> Self:\n        \"\"\"\n        Return a new logger with *new_values* added to the existing ones.\n        \"\"\"\n        return self.__class__(\n            self._logger,\n            self._processors,\n            self._context.__class__(self._context, **new_values),\n        )\n\n    def unbind(self, *keys: str) -> Self:\n        \"\"\"\n        Return a new logger with *keys* removed from the context.\n\n        Raises:\n            KeyError: If the key is not part of the context.\n        \"\"\"\n        bl = self.bind()\n        for key in keys:\n            del bl._context[key]\n\n        return bl\n\n    def try_unbind(self, *keys: str) -> Self:\n        \"\"\"\n        Like :meth:`unbind`, but best effort: missing keys are ignored.\n\n        .. versionadded:: 18.2.0\n        \"\"\"\n        bl = self.bind()\n        for key in keys:\n            bl._context.pop(key, None)\n\n        return bl\n\n    def new(self, **new_values: Any) -> Self:\n        \"\"\"\n        Clear context and binds *new_values* using `bind`.\n\n        Only necessary with dict implementations that keep global state like\n        those wrapped by `structlog.threadlocal.wrap_dict` when threads\n        are reused.\n        \"\"\"\n        self._context.clear()\n\n        return self.bind(**new_values)\n\n    # Helper methods for sub-classing concrete BoundLoggers.\n\n    def _process_event(\n        self, method_name: str, event: str | None, event_kw: dict[str, Any]\n    ) -> tuple[Sequence[Any], Mapping[str, Any]]:\n        \"\"\"\n        Combines creates an ``event_dict`` and runs the chain.\n\n        Call it to combine your *event* and *context* into an event_dict and\n        process using the processor chain.\n\n        Args:\n            method_name:\n                The name of the logger method.  Is passed into the processors.\n\n            event:\n                The event -- usually the first positional argument to a logger.\n\n            event_kw:\n                Additional event keywords.  For example if someone calls\n                ``log.info(\"foo\", bar=42)``, *event* would to be ``\"foo\"`` and\n                *event_kw* ``{\"bar\": 42}``.\n\n        Raises:\n            structlog.DropEvent: if log entry should be dropped.\n\n            ValueError:\n                if the final processor doesn't return a str, bytes, bytearray,\n                tuple, or a dict.\n\n        Returns:\n             `tuple` of ``(*args, **kw)``\n\n        .. note::\n            Despite underscore available to custom wrapper classes.\n\n            See also `custom-wrappers`.\n\n        .. versionchanged:: 14.0.0\n            Allow final processor to return a `dict`.\n        .. versionchanged:: 20.2.0\n            Allow final processor to return `bytes`.\n        .. versionchanged:: 21.2.0\n            Allow final processor to return a `bytearray`.\n        \"\"\"\n        # We're typing it as Any, because processors can return more than an\n        # EventDict.\n        event_dict: Any = self._context.copy()\n        event_dict.update(event_kw)\n\n        if event is not None:\n            event_dict[\"event\"] = event\n        for proc in self._processors:\n            event_dict = proc(self._logger, method_name, event_dict)\n\n        if isinstance(event_dict, (str, bytes, bytearray)):\n            return (event_dict,), {}\n\n        if isinstance(event_dict, tuple):\n            # In this case we assume that the last processor returned a tuple\n            # of ``(args, kwargs)`` and pass it right through.\n            return event_dict\n\n        if isinstance(event_dict, dict):\n            return (), event_dict\n\n        msg = (\n            \"Last processor didn't return an appropriate value.  \"\n            \"Valid return values are a dict, a tuple of (args, kwargs), bytes, or a str.\"\n        )\n        raise ValueError(msg)\n\n    def _proxy_to_logger(\n        self, method_name: str, event: str | None = None, **event_kw: Any\n    ) -> Any:\n        \"\"\"\n        Run processor chain on event & call *method_name* on wrapped logger.\n\n        DRY convenience method that runs :func:`_process_event`, takes care of\n        handling :exc:`structlog.DropEvent`, and finally calls *method_name* on\n        :attr:`_logger` with the result.\n\n        Args:\n            method_name:\n                The name of the method that's going to get called.  Technically\n                it should be identical to the method the user called because it\n                also get passed into processors.\n\n            event:\n                The event -- usually the first positional argument to a logger.\n\n            event_kw:\n                Additional event keywords.  For example if someone calls\n                ``log.info(\"foo\", bar=42)``, *event* would to be ``\"foo\"`` and\n                *event_kw* ``{\"bar\": 42}``.\n\n        .. note::\n            Despite underscore available to custom wrapper classes.\n\n            See also `custom-wrappers`.\n        \"\"\"\n        try:\n            args, kw = self._process_event(method_name, event, event_kw)\n            return getattr(self._logger, method_name)(*args, **kw)\n        except DropEvent:\n            return None\n\n\ndef get_context(bound_logger: BindableLogger) -> Context:\n    \"\"\"\n    Return *bound_logger*'s context.\n\n    The type of *bound_logger* and the type returned depend on your\n    configuration.\n\n    Args:\n        bound_logger: The bound logger whose context you want.\n\n    Returns:\n        The *actual* context from *bound_logger*. It is *not* copied first.\n\n    .. versionadded:: 20.2.0\n    \"\"\"\n    # This probably will get more complicated in the future.\n    return bound_logger._context\n\n</file>",
+  "requests": [
+    {
+      "step": "draft",
+      "task": "Write a pytest file for `structlog._base`. It will be saved as tests/test_structlog__base.py. Return the complete file in `code`, and one entry in `cases` for each test function.",
+      "answer": "{\"code\": \"from collections import OrderedDict\\nfrom types import SimpleNamespace\\n\\nimport pytest\\n\\nfrom structlog._base import BoundLoggerBase, get_context\\nfrom structlog.exceptions import DropEvent\\n\\n\\ndef make_logger(context=None, processors=(), logger=None):\\n    return BoundLoggerBase(\\n        logger, list(processors), {} if context is None else context\\n    )\\n\\n\\ndef echo_logger():\\n    return SimpleNamespace(info=lambda *args, **kw: (args, kw))\\n\\n\\ndef test_bind_adds_values_without_changing_original():\\n    original = make_logger({\\\"a\\\": 1, \\\"b\\\": 2})\\n\\n    bound = original.bind(b=3, c=4)\\n\\n    assert get_context(bound) == {\\\"a\\\": 1, \\\"b\\\": 3, \\\"c\\\": 4}\\n    assert get_context(original) == {\\\"a\\\": 1, \\\"b\\\": 2}\\n\\n\\ndef test_bind_keeps_logger_subclass_and_context_class():\\n    class Wrapper(BoundLoggerBase):\\n        pass\\n\\n    original = Wrapper(None, [], OrderedDict(a=1))\\n\\n    bound = original.bind(b=2)\\n\\n    assert type(bound) is Wrapper\\n    assert type(get_context(bound)) is OrderedDict\\n    assert list(get_context(bound).items()) == [(\\\"a\\\", 1), (\\\"b\\\", 2)]\\n\\n\\n@pytest.mark.parametrize(\\\"method\\\", [\\\"unbind\\\", \\\"try_unbind\\\"])\\ndef test_removing_keys_returns_new_logger(method):\\n    original = make_logger({\\\"a\\\": 1, \\\"b\\\": 2, \\\"c\\\": 3})\\n\\n    result = getattr(original, method)(\\\"a\\\", \\\"c\\\")\\n\\n    assert get_context(result) == {\\\"b\\\": 2}\\n    assert get_context(original) == {\\\"a\\\": 1, \\\"b\\\": 2, \\\"c\\\": 3}\\n\\n\\ndef test_unbind_missing_key_raises_and_leaves_original():\\n    original = make_logger({\\\"a\\\": 1})\\n\\n    with pytest.raises(KeyError):\\n        original.unbind(\\\"a\\\", \\\"missing\\\")\\n\\n    assert get_context(original) == {\\\"a\\\": 1}\\n\\n\\ndef test_try_unbind_ignores_missing_keys():\\n    original = make_logger({\\\"a\\\": 1, \\\"b\\\": 2})\\n\\n    result = original.try_unbind(\\\"missing\\\", \\\"a\\\")\\n\\n    assert get_context(result) == {\\\"b\\\": 2}\\n\\n\\ndef test_new_returns_logger_with_only_new_values():\\n    original = make_logger({\\\"a\\\": 1})\\n\\n    result = original.new(b=2)\\n\\n    assert get_context(result) == {\\\"b\\\": 2}\\n\\n\\ndef test_equality_depends_on_context():\\n    first = make_logger({\\\"a\\\": 1})\\n    same = make_logger({\\\"a\\\": 1})\\n    different = make_logger({\\\"a\\\": 2})\\n\\n    assert first == same\\n    assert not (first != same)\\n    assert first != different\\n    assert not (first == different)\\n\\n\\ndef test_logger_is_not_equal_to_object_without_context():\\n    logger = make_logger()\\n\\n    assert not (logger == object())\\n    assert logger != object()\\n\\n\\ndef test_repr_shows_class_context_and_processors():\\n    logger = make_logger({\\\"a\\\": 1})\\n\\n    assert repr(logger) == (\\n        \\\"<BoundLoggerBase(context={'a': 1}, processors=[])>\\\"\\n    )\\n\\n\\ndef test_get_context_returns_actual_context_object():\\n    context = {\\\"a\\\": 1}\\n\\n    assert get_context(make_logger(context)) is context\\n\\n\\ndef test_process_event_merges_context_and_event_kw():\\n    logger = make_logger({\\\"a\\\": 1, \\\"b\\\": 2})\\n\\n    args, kw = logger._process_event(\\\"info\\\", \\\"hello\\\", {\\\"b\\\": 3, \\\"c\\\": 4})\\n\\n    assert args == ()\\n    assert kw == {\\\"a\\\": 1, \\\"b\\\": 3, \\\"c\\\": 4, \\\"event\\\": \\\"hello\\\"}\\n    assert get_context(logger) == {\\\"a\\\": 1, \\\"b\\\": 2}\\n\\n\\ndef test_process_event_without_event_adds_no_event_key():\\n    logger = make_logger({\\\"a\\\": 1})\\n\\n    args, kw = logger._process_event(\\\"info\\\", None, {})\\n\\n    assert args == ()\\n    assert kw == {\\\"a\\\": 1}\\n\\n\\ndef test_process_event_chains_processors_and_passes_arguments():\\n    wrapped = object()\\n\\n    def first(logger, method_name, event_dict):\\n        event_dict[\\\"seen\\\"] = (logger, method_name)\\n        return event_dict\\n\\n    def second(logger, method_name, event_dict):\\n        event_dict[\\\"after_first\\\"] = \\\"seen\\\" in event_dict\\n        return event_dict\\n\\n    logger = make_logger(processors=[first, second], logger=wrapped)\\n\\n    _, kw = logger._process_event(\\\"warning\\\", \\\"hi\\\", {})\\n\\n    assert kw == {\\n        \\\"event\\\": \\\"hi\\\",\\n        \\\"seen\\\": (wrapped, \\\"warning\\\"),\\n        \\\"after_first\\\": True,\\n    }\\n\\n\\n@pytest.mark.parametrize(\\\"output\\\", [\\\"text\\\", b\\\"bytes\\\", bytearray(b\\\"array\\\")])\\ndef test_process_event_wraps_string_like_output(output):\\n    logger = make_logger(processors=[lambda *_: output])\\n\\n    assert logger._process_event(\\\"info\\\", \\\"hi\\\", {}) == ((output,), {})\\n\\n\\ndef test_process_event_passes_tuple_through():\\n    output = ((\\\"x\\\", 1), {\\\"k\\\": \\\"v\\\"})\\n    logger = make_logger(processors=[lambda *_: output])\\n\\n    assert logger._process_event(\\\"info\\\", \\\"hi\\\", {}) == output\\n\\n\\n@pytest.mark.parametrize(\\\"output\\\", [None, 42, [\\\"a\\\"]])\\ndef test_process_event_rejects_invalid_output(output):\\n    logger = make_logger(processors=[lambda *_: output])\\n\\n    with pytest.raises(ValueError, match=\\\"appropriate value\\\"):\\n        logger._process_event(\\\"info\\\", \\\"hi\\\", {})\\n\\n\\ndef test_proxy_to_logger_calls_method_and_returns_result():\\n    logger = make_logger({\\\"a\\\": 1}, logger=echo_logger())\\n\\n    result = logger._proxy_to_logger(\\\"info\\\", \\\"hi\\\", b=2)\\n\\n    assert result == ((), {\\\"a\\\": 1, \\\"b\\\": 2, \\\"event\\\": \\\"hi\\\"})\\n\\n\\ndef test_proxy_to_logger_drop_event_skips_logger():\\n    emitted = []\\n\\n    def drop(logger, method_name, event_dict):\\n        raise DropEvent\\n\\n    wrapped = SimpleNamespace(info=lambda **kw: emitted.append(kw))\\n    logger = make_logger(processors=[drop], logger=wrapped)\\n\\n    assert logger._proxy_to_logger(\\\"info\\\", \\\"hi\\\") is None\\n    assert emitted == []\\n\", \"cases\": [{\"name\": \"test_bind_adds_values_without_changing_original\", \"basis\": \"docstring\", \"evidence\": \"Return a new logger with *new_values* added to the existing ones.\"}, {\"name\": \"test_bind_keeps_logger_subclass_and_context_class\", \"basis\": \"signature\", \"evidence\": \"def bind(self, **new_values: Any) -> Self:\"}, {\"name\": \"test_removing_keys_returns_new_logger\", \"basis\": \"docstring\", \"evidence\": \"Return a new logger with *keys* removed from the context.\"}, {\"name\": \"test_unbind_missing_key_raises_and_leaves_original\", \"basis\": \"docstring\", \"evidence\": \"KeyError: If the key is not part of the context.\"}, {\"name\": \"test_try_unbind_ignores_missing_keys\", \"basis\": \"docstring\", \"evidence\": \"Like :meth:`unbind`, but best effort: missing keys are ignored.\"}, {\"name\": \"test_new_returns_logger_with_only_new_values\", \"basis\": \"docstring\", \"evidence\": \"Clear context and binds *new_values* using `bind`.\"}, {\"name\": \"test_equality_depends_on_context\", \"basis\": \"current_behaviour\", \"evidence\": \"return self._context == other._context\"}, {\"name\": \"test_logger_is_not_equal_to_object_without_context\", \"basis\": \"current_behaviour\", \"evidence\": \"except AttributeError:\"}, {\"name\": \"test_repr_shows_class_context_and_processors\", \"basis\": \"current_behaviour\", \"evidence\": \"return f\\\"<{self.__class__.__name__}(context={self._context!r}, processors={self._processors!r})>\\\"\"}, {\"name\": \"test_get_context_returns_actual_context_object\", \"basis\": \"docstring\", \"evidence\": \"The *actual* context from *bound_logger*. It is *not* copied first.\"}, {\"name\": \"test_process_event_merges_context_and_event_kw\", \"basis\": \"docstring\", \"evidence\": \"Call it to combine your *event* and *context* into an event_dict and\"}, {\"name\": \"test_process_event_without_event_adds_no_event_key\", \"basis\": \"current_behaviour\", \"evidence\": \"if event is not None:\"}, {\"name\": \"test_process_event_chains_processors_and_passes_arguments\", \"basis\": \"docstring\", \"evidence\": \"The name of the logger method.  Is passed into the processors.\"}, {\"name\": \"test_process_event_wraps_string_like_output\", \"basis\": \"docstring\", \"evidence\": \"Allow final processor to return `bytes`.\"}, {\"name\": \"test_process_event_passes_tuple_through\", \"basis\": \"comment\", \"evidence\": \"# In this case we assume that the last processor returned a tuple\\n            # of ``(args, kwargs)`` and pass it right through.\"}, {\"name\": \"test_process_event_rejects_invalid_output\", \"basis\": \"docstring\", \"evidence\": \"if the final processor doesn't return a str, bytes, bytearray,\\n                tuple, or a dict.\"}, {\"name\": \"test_proxy_to_logger_calls_method_and_returns_result\", \"basis\": \"docstring\", \"evidence\": \"Run processor chain on event & call *method_name* on wrapped logger.\"}, {\"name\": \"test_proxy_to_logger_drop_event_skips_logger\", \"basis\": \"docstring\", \"evidence\": \"structlog.DropEvent: if log entry should be dropped.\"}]}",
+      "stop_reason": "end_turn",
+      "usage": {
+        "input_tokens": 2,
+        "output_tokens": 4523,
+        "cache_write_tokens": 3894,
+        "cache_read_tokens": 1076
+      },
+      "list_price_usd": 0.060917599999999995
+    }
+  ],
+  "kept": [
+    {
+      "name": "test_bind_adds_values_without_changing_original",
+      "basis": "docstring",
+      "evidence": "Return a new logger with *new_values* added to the existing ones."
+    },
+    {
+      "name": "test_bind_keeps_logger_subclass_and_context_class",
+      "basis": "signature",
+      "evidence": "def bind(self, **new_values: Any) -> Self:"
+    },
+    {
+      "name": "test_removing_keys_returns_new_logger",
+      "basis": "docstring",
+      "evidence": "Return a new logger with *keys* removed from the context."
+    },
+    {
+      "name": "test_unbind_missing_key_raises_and_leaves_original",
+      "basis": "docstring",
+      "evidence": "KeyError: If the key is not part of the context."
+    },
+    {
+      "name": "test_try_unbind_ignores_missing_keys",
+      "basis": "docstring",
+      "evidence": "Like :meth:`unbind`, but best effort: missing keys are ignored."
+    },
+    {
+      "name": "test_new_returns_logger_with_only_new_values",
+      "basis": "docstring",
+      "evidence": "Clear context and binds *new_values* using `bind`."
+    },
+    {
+      "name": "test_equality_depends_on_context",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_logger_is_not_equal_to_object_without_context",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_repr_shows_class_context_and_processors",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_get_context_returns_actual_context_object",
+      "basis": "docstring",
+      "evidence": "The *actual* context from *bound_logger*. It is *not* copied first."
+    },
+    {
+      "name": "test_process_event_merges_context_and_event_kw",
+      "basis": "docstring",
+      "evidence": "Call it to combine your *event* and *context* into an event_dict and"
+    },
+    {
+      "name": "test_process_event_without_event_adds_no_event_key",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_process_event_chains_processors_and_passes_arguments",
+      "basis": "docstring",
+      "evidence": "The name of the logger method.  Is passed into the processors."
+    },
+    {
+      "name": "test_process_event_wraps_string_like_output",
+      "basis": "docstring",
+      "evidence": "Allow final processor to return `bytes`."
+    },
+    {
+      "name": "test_process_event_passes_tuple_through",
+      "basis": "current_behaviour",
+      "evidence": ""
+    },
+    {
+      "name": "test_process_event_rejects_invalid_output",
+      "basis": "docstring",
+      "evidence": "if the final processor doesn't return a str, bytes, bytearray,\n                tuple, or a dict."
+    },
+    {
+      "name": "test_proxy_to_logger_calls_method_and_returns_result",
+      "basis": "docstring",
+      "evidence": "Run processor chain on event & call *method_name* on wrapped logger."
+    },
+    {
+      "name": "test_proxy_to_logger_drop_event_skips_logger",
+      "basis": "docstring",
+      "evidence": "structlog.DropEvent: if log entry should be dropped."
+    }
+  ],
+  "unchecked": [],
+  "set_aside": []
+}

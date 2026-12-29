@@ -1,0 +1,32 @@
+{
+  "entry": {
+    "name": "sqlparse-bug",
+    "set": "bugs",
+    "repo": "https://github.com/andialbrecht/sqlparse",
+    "release": "fixed on 2026-10-20",
+    "commit": "bb3c50a52dc2f267c786f0d99c27b25519f9331f",
+    "module": "sqlparse/filters/output.py",
+    "own_tests": "tests/test_format.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 8,
+  "recorded": 2,
+  "set_aside": {
+    "test_python_newline_inside_token_gives_valid_literal": "possible_bug",
+    "test_python_trailing_newline_gives_valid_assignment": "possible_bug"
+  },
+  "coverage_before": 12.5,
+  "coverage": 100.0,
+  "requests": 2,
+  "tokens": 14894,
+  "list_price_usd": 0.0758424
+}

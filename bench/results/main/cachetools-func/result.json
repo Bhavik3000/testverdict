@@ -1,0 +1,31 @@
+{
+  "entry": {
+    "name": "cachetools-func",
+    "set": "modules",
+    "repo": "https://github.com/tkem/cachetools",
+    "release": "main branch, December 2026",
+    "commit": "e1d6511a04d61a819c61691965b5bbdc7511418c",
+    "module": "src/cachetools/func.py",
+    "own_tests": "tests/test_func.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 14,
+  "recorded": 1,
+  "set_aside": {
+    "test_reused_decorator_keeps_functions_separate": "possible_bug"
+  },
+  "coverage_before": 22.857142857142858,
+  "coverage": 100.0,
+  "requests": 3,
+  "tokens": 19020,
+  "list_price_usd": 0.1083948
+}

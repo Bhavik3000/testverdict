@@ -1,0 +1,29 @@
+{
+  "entry": {
+    "name": "tomlkit-api",
+    "set": "modules",
+    "repo": "https://github.com/python-poetry/tomlkit",
+    "release": "main branch, December 2026",
+    "commit": "ca94aa43b626f605c9238199e5da5bbcc6f32cb0",
+    "module": "tomlkit/api.py",
+    "own_tests": "tests/test_api.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 31,
+  "recorded": 4,
+  "set_aside": {},
+  "coverage_before": 40.0,
+  "coverage": 98.75,
+  "requests": 1,
+  "tokens": 14646,
+  "list_price_usd": 0.1031576
+}

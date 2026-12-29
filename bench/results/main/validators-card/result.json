@@ -1,0 +1,31 @@
+{
+  "entry": {
+    "name": "validators-card",
+    "set": "modules",
+    "repo": "https://github.com/python-validators/validators",
+    "release": "main branch, December 2026",
+    "commit": "22786cc6e7283a0fa452c179797e447f798db9f0",
+    "module": "src/validators/card.py",
+    "own_tests": "tests/test_card.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 8,
+  "recorded": 0,
+  "set_aside": {
+    "test_visa_accepts_13_and_19_digit_numbers": "undecided"
+  },
+  "coverage_before": 42.5531914893617,
+  "coverage": 100.0,
+  "requests": 3,
+  "tokens": 23676,
+  "list_price_usd": 0.1422948
+}

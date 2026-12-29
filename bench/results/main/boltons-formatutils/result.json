@@ -1,0 +1,31 @@
+{
+  "entry": {
+    "name": "boltons-formatutils",
+    "set": "modules",
+    "repo": "https://github.com/mahmoud/boltons",
+    "release": "main branch, December 2026",
+    "commit": "d31d821d56c8f7756af9c30a864077f2e5855321",
+    "module": "boltons/formatutils.py",
+    "own_tests": "tests/test_formatutils.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 19,
+  "recorded": 8,
+  "set_aside": {
+    "test_base_format_field_subpath_excludes_brackets": "possible_bug"
+  },
+  "coverage_before": 16.161616161616163,
+  "coverage": 98.98989898989899,
+  "requests": 2,
+  "tokens": 21471,
+  "list_price_usd": 0.11975949999999999
+}

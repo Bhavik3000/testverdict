@@ -1,0 +1,35 @@
+{
+  "entry": {
+    "name": "w3lib-bug",
+    "set": "bugs",
+    "repo": "https://github.com/scrapy/w3lib",
+    "release": "fixed on 2026-09-08",
+    "commit": "6044c1975a52f58c2aef1199cf3a4b9155537bff",
+    "module": "w3lib/encoding.py",
+    "own_tests": "tests/test_encoding.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": false,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 17,
+  "recorded": 8,
+  "set_aside": {
+    "test_charset_inside_unterminated_quoted_string_is_ignored": "dropped",
+    "test_abruptly_closed_comment_does_not_hide_meta": "dropped",
+    "test_text_split_by_comment_is_not_joined_into_meta": "dropped",
+    "test_element_name_starting_with_body_does_not_stop_search": "dropped",
+    "test_data_charset_attribute_is_not_a_declaration": "dropped"
+  },
+  "coverage_before": 22.307692307692307,
+  "coverage": 96.92307692307692,
+  "requests": 4,
+  "tokens": 50021,
+  "list_price_usd": 0.2467213
+}

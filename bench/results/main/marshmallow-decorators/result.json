@@ -1,0 +1,29 @@
+{
+  "entry": {
+    "name": "marshmallow-decorators",
+    "set": "modules",
+    "repo": "https://github.com/marshmallow-code/marshmallow",
+    "release": "main branch, December 2026",
+    "commit": "3af05df9846b2727047b40b90df4c7e4e0b01095",
+    "module": "src/marshmallow/decorators.py",
+    "own_tests": "tests/test_decorators.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 16,
+  "recorded": 0,
+  "set_aside": {},
+  "coverage_before": 79.48717948717949,
+  "coverage": 97.43589743589743,
+  "requests": 3,
+  "tokens": 26809,
+  "list_price_usd": 0.1430002
+}

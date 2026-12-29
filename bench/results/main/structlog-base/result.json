@@ -1,0 +1,29 @@
+{
+  "entry": {
+    "name": "structlog-base",
+    "set": "modules",
+    "repo": "https://github.com/hynek/structlog",
+    "release": "main branch, December 2026",
+    "commit": "3403c4e52671e1945ba2cd354f5b69589c17ef38",
+    "module": "src/structlog/_base.py",
+    "own_tests": "tests/test_base.py"
+  },
+  "model": "claude-sonnet-5-6",
+  "settings": {
+    "api_check": true,
+    "triage": true,
+    "mutant_check": true,
+    "repeats": 5,
+    "max_repairs": 3
+  },
+  "testwarden": "57664d3",
+  "error": null,
+  "kept": 18,
+  "recorded": 5,
+  "set_aside": {},
+  "coverage_before": 29.11392405063291,
+  "coverage": 97.46835443037975,
+  "requests": 1,
+  "tokens": 9495,
+  "list_price_usd": 0.060917599999999995
+}
