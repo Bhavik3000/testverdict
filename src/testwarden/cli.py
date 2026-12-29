@@ -13,6 +13,7 @@ from testwarden.agent import write_tests
 from testwarden.backends import ApiBackend, Backend, PlanBackend
 from testwarden.changes import find_changes
 from testwarden.errors import TestwardenError
+from testwarden.github import GitHub
 from testwarden.model import DEFAULT_MODEL, Model
 from testwarden.pricing import PRICES
 from testwarden.project import Target, gather_context, load_target
@@ -58,6 +59,9 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="don't ask questions; save the tests that pass every check",
     )
+    write.add_argument(
+        "--github", action="store_true", help="in GitHub Actions: show the results on the run"
+    )
     write.set_defaults(run=_write)
 
     check = commands.add_parser(
@@ -74,9 +78,26 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _write(args: argparse.Namespace) -> int:
+    if not args.github:
+        return _write_all(args, None)
+    github = GitHub.find()
+    github.start()
+    try:
+        return _write_all(args, github)
+    except TestwardenError as error:
+        github.add_note(f"Error: {error}")
+        print(f"error: {error}", file=sys.stderr, flush=True)  # before GitHub obeys commands again
+        return 2
+    finally:
+        github.finish()
+
+
+def _write_all(args: argparse.Namespace, github: GitHub | None) -> int:
     targets = _targets(args)
     if not targets:
         print("No changed functions to test.")
+        if github:
+            github.add_note("No changed functions to test.")
         return 0
     sandbox.require_docker()
     backend: Backend = PlanBackend.find() if args.use_plan else ApiBackend(_client())
@@ -100,16 +121,18 @@ def _write(args: argparse.Namespace) -> int:
         return 1
 
     if len(targets) == 1:
-        return _write_one(args, _model(args, backend, targets[0], args.max_cost))
+        return _write_one(args, _model(args, backend, targets[0], args.max_cost), github)
 
     code, spent = 0, 0.0
     for target in targets:
         print(f"\n=== {target.module_path.as_posix()} ===")
         model = _model(args, backend, target, args.max_cost - spent)
         try:
-            code = max(code, _write_one(args, model))
+            code = max(code, _write_one(args, model, github))
         except TestwardenError as error:  # the other modules may still work
             print(f"error: {error}", file=sys.stderr)
+            if github:
+                github.add_note(f"{target.module_path.as_posix()}: {error}")
             code = 2
         spent += model.spent
     return code
@@ -133,7 +156,7 @@ def _model(args: argparse.Namespace, backend: Backend, target: Target, budget: f
     return Model(backend, args.model, target, gather_context(target), budget)
 
 
-def _write_one(args: argparse.Namespace, model: Model) -> int:
+def _write_one(args: argparse.Namespace, model: Model, github: GitHub | None) -> int:
     target = model.target
     # Everything that can fail for free happens before the first paid request.
     model.check_budget()
@@ -154,6 +177,8 @@ def _write_one(args: argparse.Namespace, model: Model) -> int:
     print()
     print(report.summary(target, baseline, outcome, report.cost_line(model)))
     print(f"Details:   {folder.relative_to(target.root)}")
+    if github:
+        github.add(target, outcome, report.cost_line(model))
     if found_bug:
         print(f"Bug tests: {(folder / 'possible_bug').relative_to(target.root)}")
 

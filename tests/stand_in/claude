@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""Answers like the `claude` program, but with fixed text about examples/shop/cart.py.
+
+CI uses it to try the GitHub Action without a model. It says nothing about how good a model is.
+"""
+
+import json
+import sys
+
+CODE = '''\
+import pytest
+
+from cart import discounted
+
+
+def test_discount_is_a_percentage():
+    assert discounted(200, 10) == 180
+
+
+@pytest.mark.parametrize("percent", [-1, 101])
+def test_percent_out_of_range(percent):
+    with pytest.raises(ValueError):
+        discounted(200, percent)
+'''
+QUOTES = {
+    "test_discount_is_a_percentage": "Take a percentage off an amount.",
+    "test_percent_out_of_range": "Raises ValueError unless percent is between 0 and 100.",
+}
+
+
+def answer(title: str) -> dict:
+    if title == "Draft":
+        cases = [{"name": n, "basis": "docstring", "evidence": q} for n, q in QUOTES.items()]
+        return {"code": CODE, "cases": cases}
+    if title == "Triage":
+        name = "test_discount_is_a_percentage"
+        # The last part must show up as text on GitHub, not as a command, a heading or a link.
+        reason = "It subtracts `percent` itself.\n::error::no\n# no\n[no](https://example.com) <b>no"
+        verdict = {"name": name, "verdict": "code_wrong", "quote": QUOTES[name], "reason": reason}
+        return {"verdicts": [verdict]}
+    sys.exit(f"No answer for {title}.")
+
+
+if sys.argv[1] == "auth":
+    print(json.dumps({"loggedIn": True, "authMethod": "claude.ai"}))
+else:
+    sys.stdin.read()
+    schema = json.loads(sys.argv[sys.argv.index("--json-schema") + 1])
+    usage = {"input_tokens": 1000, "output_tokens": 500}
+    reply = {"is_error": False, "usage": usage, "total_cost_usd": 0.01}
+    print(json.dumps(reply | {"structured_output": answer(schema["title"])}))

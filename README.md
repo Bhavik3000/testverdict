@@ -62,6 +62,40 @@ a module as well to limit it to that file. `--max-cost` covers the whole run, ho
 Changes outside functions, such as constants and class attributes, are not tested. If those are a
 file's only changes, you are told that it was skipped.
 
+### Check pull requests
+
+The GitHub Action does the same for each pull request. Possible bugs are marked on the changed
+functions, and the run's page shows the full report with tests you can copy. It doesn't comment,
+push or change your code.
+
+```yaml
+name: testwarden
+on: pull_request
+permissions:
+  contents: read
+concurrency:  # a new push replaces the run before it
+  group: testwarden-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    # Pull requests from forks can't read your secrets.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # to find where the branch started
+          persist-credentials: false
+      - uses: Bhavik3000/testwarden@main
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          arguments: --model claude-sonnet-5-6
+```
+
+Each push is a new run, billed to your key. `max-cost` limits one run, and is $0.50 unless you change
+it. The check passes even if there is a possible bug; set `fail-on-bug: "true"` to change that. The
+other settings are in [`action.yml`](action.yml).
+
 ### Try it on the example
 
 `examples/shop/cart.py` is a small module with one bug in it. See whether the report finds it:

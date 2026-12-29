@@ -23,6 +23,23 @@ jobs:
       - run: uv run mypy
       - run: uv run pytest -n 4
 
+  action:  # the GitHub Action, on a small repository, with fixed answers instead of a model
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          tests/stand_in/pull_request.sh demo
+          echo "$PWD/tests/stand_in" >> "$GITHUB_PATH"
+      - id: testwarden
+        uses: ./
+        with:
+          base: main
+          working-directory: demo
+          arguments: --use-plan
+      - run: test "$BUGS" = 1 && test -f demo/tests/test_cart.py
+        env:
+          BUGS: ${{ steps.testwarden.outputs.possible-bugs }}
+
   windows:  # the runner has no Linux containers, so the sandbox tests are left out
     runs-on: windows-latest
     steps:

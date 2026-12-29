@@ -26,7 +26,7 @@ def summary(target: Target, baseline: RunResult, outcome: Outcome, cost: str) ->
         lines.append("POSSIBLE BUGS IN YOUR CODE")
         for item in groups["possible_bug"]:
             lines += [f"  {item.name}", f"    Your files say: {_one_line(item.quote)}"]
-            lines += [*_wrapped(item.reason), f"    Failure: {_last_line(item.failure)}"]
+            lines += [*_wrapped(item.reason), f"    Failure: {last_line(item.failure)}"]
         lines.append("")
     if groups["undecided"]:
         lines.append("FAILED, AND NOTHING SAYS WHO IS RIGHT")
@@ -134,7 +134,7 @@ def _one_line(text: str) -> str:
     return joined if len(joined) <= 200 else joined[:197] + "..."
 
 
-def _last_line(text: str) -> str:
+def last_line(text: str) -> str:
     """pytest puts the error itself on the last lines that start with E."""
     errors = [line[1:] for line in text.splitlines() if line.startswith("E ")]
     return _one_line(errors[0] if errors else text)
