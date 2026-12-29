@@ -1,7 +1,8 @@
 """Run the benchmark. See bench/README.md.
 
+all    everything that needs the model, in order; carries on where it stopped
 run    ask the model for tests, one module at a time (uses your plan or API key)
-score  measure the saved tests against planted faults (no model needed)
+score  measure the saved tests against planted faults, or the fixed bug (no model needed)
 table  print the results as Markdown
 """
 
@@ -12,7 +13,7 @@ import json
 import shutil
 import subprocess
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -20,16 +21,51 @@ import anthropic
 
 from testwarden import report, sandbox
 from testwarden.agent import Settings, write_tests
-from testwarden.backends import ApiBackend, Backend, PlanBackend
+from testwarden.backends import ApiBackend, Backend, PlanBackend, Reply, Request
 from testwarden.errors import TestwardenError
 from testwarden.model import Model
-from testwarden.pricing import PRICES
+from testwarden.pricing import PRICES, Usage
 from testwarden.project import gather_context
 
 from .catalogue import HERE, PYTHON, Entry, checkout, entries
 
 RESULTS = HERE / "results"
 LIMIT = 1.00  # dollars at API list prices, for each module
+
+# What `all` runs: the set, the label, and for a run without triage, whose drafts it starts from.
+PLAN = [
+    ("modules", "main", None),
+    ("bugs", "triage-1", None),
+    ("bugs", "blind-1", "triage-1"),
+    ("bugs", "triage-2", None),
+    ("bugs", "blind-2", "triage-2"),
+]
+
+
+@dataclass
+class SavedDraft:
+    """Gives a draft from an earlier run, then asks the real model.
+
+    Both versions then start from the same tests, so any difference comes from triage.
+    """
+
+    backend: Backend
+    first: dict[str, Any] | None
+
+    @property
+    def billed(self) -> bool:
+        return self.backend.billed
+
+    def count_tokens(self, request: Request) -> int:
+        return 0 if self.first else self.backend.count_tokens(request)
+
+    def send(self, request: Request, max_tokens: int) -> Reply:
+        if self.first is None:
+            return self.backend.send(request, max_tokens)
+        saved, self.first = self.first, None
+        return Reply(
+            saved["answer"], saved["stop_reason"], Usage(**saved["usage"]), saved["list_price_usd"]
+        )
 
 
 def main() -> int:
@@ -39,15 +75,20 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     commands = parser.add_subparsers(required=True)
-    for name, action in (("run", _run), ("score", _score), ("table", _table)):
+    actions = {"all": _all, "run": _run, "score": _score, "table": _table}
+    for name, action in actions.items():
         command = commands.add_parser(name)
-        command.add_argument("which", help="a set, such as tuning, or one module")
-        command.add_argument("--label", default="main", help="keeps separate attempts apart")
         command.set_defaults(action=action)
-        if name == "run":
+        if name != "all":
+            command.add_argument("which", help="a set, such as tuning, or one module")
+            command.add_argument("--label", default="main", help="keeps separate attempts apart")
+        if name in ("all", "run"):
             command.add_argument("--model", default="claude-sonnet-5-6", choices=list(PRICES))
             command.add_argument("--use-plan", action="store_true")
-            command.add_argument("--no-triage", action="store_true", help="repair blindly")
+        if name == "run":
+            command.add_argument(
+                "--blind-from", metavar="LABEL", help="no triage, starting from that run's drafts"
+            )
     args = parser.parse_args()
     try:
         return int(args.action(args))
@@ -56,11 +97,21 @@ def main() -> int:
         return 2
 
 
+def _all(args: argparse.Namespace) -> int:
+    failed = 0
+    for which, label, blind_from in PLAN:
+        print(f"== {which}, {label}")
+        args.which, args.label, args.blind_from = which, label, blind_from
+        failed |= _run(args)
+    print("All runs are done.")
+    return failed
+
+
 def _run(args: argparse.Namespace) -> int:
     chosen = entries(args.which)
     sandbox.require_docker()
     backend: Backend = PlanBackend.find() if args.use_plan else ApiBackend(anthropic.Anthropic())
-    settings = Settings(triage=not args.no_triage)
+    settings = Settings(triage=args.blind_from is None)
     failed = False
     for entry in chosen:
         folder = _folder(args.label, entry)
@@ -68,9 +119,22 @@ def _run(args: argparse.Namespace) -> int:
             print(f"{entry.name}: already done")
             continue
         print(f"{entry.name}: running")
-        failed |= not _run_one(entry, folder, backend, args.model, settings)
+        source = backend
+        if args.blind_from:
+            source = SavedDraft(backend, _draft(_folder(args.blind_from, entry), args.model))
+        failed |= not _run_one(entry, folder, source, args.model, settings)
     print(f"Results are in {RESULTS / args.label}.")
     return 1 if failed else 0
+
+
+def _draft(folder: Path, model: str) -> dict[str, Any]:
+    if not (folder / "run.json").exists():
+        raise TestwardenError(f"There is no earlier run in {folder} to start from.")
+    record = _load(folder / "run.json")
+    if record["model"] != model:
+        raise TestwardenError(f"The run in {folder} used {record['model']}, not {model}.")
+    first: dict[str, Any] = record["requests"][0]
+    return first
 
 
 def _run_one(
@@ -131,6 +195,9 @@ def _score(args: argparse.Namespace) -> int:
         if not (folder / "result.json").exists() or (folder / "score.json").exists():
             continue
         print(f"{entry.name}: scoring")
+        if entry.set == "bugs":
+            _save(folder / "score.json", _score_bug(entry, folder))
+            continue
         target = checkout(entry, hide_tests=False)
         image = sandbox.build_image(target, PYTHON)
         tried = faults(target.source)
@@ -150,7 +217,52 @@ def _score(args: argparse.Namespace) -> int:
     return _table(args)
 
 
+def _score_bug(entry: Entry, folder: Path) -> dict[str, Any]:
+    """Run the saved tests on the fixed module. They were written against the buggy one."""
+    target = checkout(entry, hide_tests=False, fixed=True)
+    image = sandbox.build_image(target, PYTHON)
+
+    def failing(path: Path) -> list[str]:
+        if not path.exists():
+            return []
+        result = sandbox.run_tests(target, image, path.read_text(encoding="utf-8"))
+        if not result.outcomes:
+            raise TestwardenError(f"{path} could not run on the fixed version.")
+        return sorted({o.test for o in result.outcomes if o.status in ("failed", "error")})
+
+    flagged = sorted((folder / "possible_bug").glob("*.py"))
+    wrong = [path.stem for path in flagged if failing(path)]
+    return {
+        # Kept tests that passed with the bug and fail without it: they expect the bug.
+        "hides_bug": failing(folder / "kept.py"),
+        # Reported tests that failed with the bug and pass without it: they found it.
+        "found_bug": [path.stem for path in flagged if path.stem not in wrong],
+        # The rest may be another real bug or a false alarm. A person has to look.
+        "to_check": wrong,
+    }
+
+
+def _bug_table(args: argparse.Namespace) -> int:
+    print("| Bug | Kept | Found the bug | Hides the bug | Other reports |")
+    print("|---|---|---|---|---|")
+    totals = {"found_bug": 0, "hides_bug": 0}
+    chosen = [e for e in entries(args.which) if (_folder(args.label, e) / "score.json").exists()]
+    for entry in chosen:
+        folder = _folder(args.label, entry)
+        score = _load(folder / "score.json")
+        for key in totals:
+            totals[key] += bool(score[key])
+        found, hides = ("yes" if score[key] else "no" for key in ("found_bug", "hides_bug"))
+        kept = _load(folder / "result.json")["kept"]
+        print(f"| {entry.name} | {kept} | {found} | {hides} | {len(score['to_check'])} |")
+    found, hides = (f"{count} of {len(chosen)}" for count in totals.values())
+    print(f"| **All** | | {found} | {hides} | |")
+    return 0
+
+
 def _table(args: argparse.Namespace) -> int:
+    if all(entry.set == "bugs" for entry in entries(args.which)):
+        return _bug_table(args)
     rows = []
     for entry in entries(args.which):
         folder = _folder(args.label, entry)

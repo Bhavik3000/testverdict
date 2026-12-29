@@ -1,10 +1,23 @@
 # How modules are chosen, written down before any benchmark run:
 #
-# - from a well-known library with a permissive licence, at a pinned release
+# - from a well-known library with a permissive licence, at a pinned commit
 # - one pure Python file of 80 to 400 lines, with docstrings or comments that say what it should do
 # - no need for a network, a database or a compiler
 # - the project has its own test file for it, which passes in the sandbox
 # - no module is dropped or swapped because of its results
+#
+# For the "modules" set, a script applied these rules to a list of popular libraries. It took one
+# module from each: the first in alphabetical order that has a test file of the same name and
+# docstrings on at least half of its public functions and classes. The first 12 whose tests pass in
+# the sandbox are listed. Passed over: wcwidth and rich, whose tests fail in the sandbox, and a
+# marshmallow module whose test file only checks types.
+#
+# The "bugs" set is one real, fixed bug from each library: its newest commit since 2026 that says it
+# fixes something, changes one module of 80 to 400 lines, and adds tests. Changes to speed, types or
+# scripts don't count. The library's new tests must fail before the fix and pass after it, in the
+# sandbox. The newest 10 are listed. Passed over because their tests could not show that: cachetools
+# (they hang before the fix), wcwidth, starlette and tenacity (they could not run), and parsel (one
+# test fails even after the fix). `commit` is the fix; the agent gets the version before it.
 #
 # Prompts and settings may be changed after seeing results on the "tuning" set, and only that set.
 
@@ -43,3 +56,201 @@ release = "26.4"
 commit = "19a13d0652ab358ac6be3f069a7fb2f1b304ac73"
 module = "src/packaging/utils.py"
 own_tests = "tests/test_utils.py"
+
+[[module]]
+name = "click-formatting"
+set = "modules"
+repo = "https://github.com/pallets/click"
+release = "main branch, December 2026"
+commit = "fb0a8e1a6283e5267478120a6cc0a01909fff3b0"
+module = "src/click/formatting.py"
+own_tests = "tests/test_formatting.py"
+
+[[module]]
+name = "werkzeug-proxy_fix"
+set = "modules"
+repo = "https://github.com/pallets/werkzeug"
+release = "main branch, December 2026"
+commit = "48d43973bb934b4dd918a071f88c59deea84fdf0"
+module = "src/werkzeug/middleware/proxy_fix.py"
+own_tests = "tests/middleware/test_proxy_fix.py"
+
+[[module]]
+name = "boltons-formatutils"
+set = "modules"
+repo = "https://github.com/mahmoud/boltons"
+release = "main branch, December 2026"
+commit = "d31d821d56c8f7756af9c30a864077f2e5855321"
+module = "boltons/formatutils.py"
+own_tests = "tests/test_formatutils.py"
+
+[[module]]
+name = "marshmallow-decorators"
+set = "modules"
+repo = "https://github.com/marshmallow-code/marshmallow"
+release = "main branch, December 2026"
+commit = "3af05df9846b2727047b40b90df4c7e4e0b01095"
+module = "src/marshmallow/decorators.py"
+own_tests = "tests/test_decorators.py"
+
+[[module]]
+name = "arrow-factory"
+set = "modules"
+repo = "https://github.com/arrow-py/arrow"
+release = "main branch, December 2026"
+commit = "2224255c4acc594d734cef0bbc83360452a67983"
+module = "arrow/factory.py"
+own_tests = "tests/test_factory.py"
+
+[[module]]
+name = "cachetools-func"
+set = "modules"
+repo = "https://github.com/tkem/cachetools"
+release = "main branch, December 2026"
+commit = "e1d6511a04d61a819c61691965b5bbdc7511418c"
+module = "src/cachetools/func.py"
+own_tests = "tests/test_func.py"
+
+[[module]]
+name = "attrs-cmp"
+set = "modules"
+repo = "https://github.com/python-attrs/attrs"
+release = "main branch, December 2026"
+commit = "ccf846f335f666b29c09c98b38b302221849d4c1"
+module = "src/attr/_cmp.py"
+own_tests = "tests/test_cmp.py"
+
+[[module]]
+name = "structlog-base"
+set = "modules"
+repo = "https://github.com/hynek/structlog"
+release = "main branch, December 2026"
+commit = "3403c4e52671e1945ba2cd354f5b69589c17ef38"
+module = "src/structlog/_base.py"
+own_tests = "tests/test_base.py"
+
+[[module]]
+name = "tomlkit-api"
+set = "modules"
+repo = "https://github.com/python-poetry/tomlkit"
+release = "main branch, December 2026"
+commit = "ca94aa43b626f605c9238199e5da5bbcc6f32cb0"
+module = "tomlkit/api.py"
+own_tests = "tests/test_api.py"
+
+[[module]]
+name = "sqlparse-utils"
+set = "modules"
+repo = "https://github.com/andialbrecht/sqlparse"
+release = "main branch, December 2026"
+commit = "7d5bbe37a381913c2e86c135833ce4329c642cd0"
+module = "sqlparse/utils.py"
+own_tests = "tests/test_utils.py"
+
+[[module]]
+name = "validators-card"
+set = "modules"
+repo = "https://github.com/python-validators/validators"
+release = "main branch, December 2026"
+commit = "22786cc6e7283a0fa452c179797e447f798db9f0"
+module = "src/validators/card.py"
+own_tests = "tests/test_card.py"
+
+[[module]]
+name = "toolz-dicttoolz"
+set = "modules"
+repo = "https://github.com/pytoolz/toolz"
+release = "main branch, December 2026"
+commit = "451af60dec590a6010e2babdbf391ea8f815122f"
+module = "toolz/dicttoolz.py"
+own_tests = "toolz/tests/test_dicttoolz.py"
+
+[[module]]
+name = "boltons-bug"
+set = "bugs"
+repo = "https://github.com/mahmoud/boltons"
+release = "fixed on 2026-10-25"
+commit = "2ecf547be07e4458fa6b22129d208402392317c9"
+module = "boltons/excutils.py"
+own_tests = "tests/test_excutils.py"
+
+[[module]]
+name = "tomlkit-bug"
+set = "bugs"
+repo = "https://github.com/python-poetry/tomlkit"
+release = "fixed on 2026-12-04"
+commit = "cb9cb4c4a434463891592479e1c01cabe5d68e06"
+module = "tomlkit/_utils.py"
+own_tests = "tests/test_utils.py"
+
+[[module]]
+name = "markdown-bug"
+set = "bugs"
+repo = "https://github.com/Python-Markdown/markdown"
+release = "fixed on 2026-11-28"
+commit = "6c359afebabad18c6c4cc54b92f3c9787f2b19cc"
+module = "markdown/extensions/fenced_code.py"
+own_tests = "tests/test_syntax/extensions/test_fenced_code.py"
+
+[[module]]
+name = "sqlparse-bug"
+set = "bugs"
+repo = "https://github.com/andialbrecht/sqlparse"
+release = "fixed on 2026-10-20"
+commit = "bb3c50a52dc2f267c786f0d99c27b25519f9331f"
+module = "sqlparse/filters/output.py"
+own_tests = "tests/test_format.py"
+
+[[module]]
+name = "validators-bug"
+set = "bugs"
+repo = "https://github.com/python-validators/validators"
+release = "fixed on 2026-10-10"
+commit = "31a670b6344b33d915bb08358ff16080282514e9"
+module = "src/validators/country.py"
+own_tests = "tests/test_country.py"
+
+[[module]]
+name = "mistune-bug"
+set = "bugs"
+repo = "https://github.com/lepture/mistune"
+release = "fixed on 2026-10-18"
+commit = "b3aa5b95ca5fdee9b3d2f8f72a4c0d9b29f68af6"
+module = "src/mistune/renderers/rst.py"
+own_tests = "tests/test_renderers.py"
+
+[[module]]
+name = "werkzeug-bug"
+set = "bugs"
+repo = "https://github.com/pallets/werkzeug"
+release = "fixed on 2026-10-01"
+commit = "594452f6a4fe4de38a544962fbf04bfc9d37fbc2"
+module = "src/werkzeug/routing/converters.py"
+own_tests = "tests/test_routing.py"
+
+[[module]]
+name = "gunicorn-bug"
+set = "bugs"
+repo = "https://github.com/benoitc/gunicorn"
+release = "fixed on 2026-09-17"
+commit = "029ba7503977068572345ae6dd37f4f9371a2916"
+module = "gunicorn/sock.py"
+own_tests = "tests/test_sock.py"
+
+[[module]]
+name = "w3lib-bug"
+set = "bugs"
+repo = "https://github.com/scrapy/w3lib"
+release = "fixed on 2026-09-08"
+commit = "6044c1975a52f58c2aef1199cf3a4b9155537bff"
+module = "w3lib/encoding.py"
+own_tests = "tests/test_encoding.py"
+
+[[module]]
+name = "click-bug"
+set = "bugs"
+repo = "https://github.com/pallets/click"
+release = "fixed on 2026-05-16"
+commit = "0551bf53588ae87f462d336f24f853a156fefe3a"
+module = "src/click/formatting.py"
+own_tests = "tests/test_formatting.py"

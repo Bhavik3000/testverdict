@@ -32,6 +32,7 @@ markers = ["docker: needs a running Docker daemon"]
 
 [tool.ruff]
 line-length = 100
+extend-exclude = ["bench/results"]  # kept exactly as the agent wrote them
 
 [tool.ruff.per-file-target-version]
 "src/testwarden/in_sandbox/*" = "py39"  # these run on the tested project's Python
@@ -42,6 +43,7 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 [tool.mypy]
 strict = true
 files = ["src", "bench"]
+exclude = ["^bench/results/"]
 
 [[tool.mypy.overrides]]
 module = "cosmic_ray.*"

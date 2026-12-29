@@ -36,8 +36,11 @@ def entries(wanted: str) -> list[Entry]:
     return chosen
 
 
-def checkout(entry: Entry, *, hide_tests: bool) -> Target:
-    """Get the project at its pinned commit, with or without the tests people wrote for it."""
+def checkout(entry: Entry, *, hide_tests: bool, fixed: bool = False) -> Target:
+    """Get the project at its pinned commit, with or without the tests people wrote for it.
+
+    For a past bug that is the version before the fix. `fixed` then puts only the module right.
+    """
     folder = CACHE / entry.name
     if not (folder / ".git").exists():
         folder.mkdir(parents=True, exist_ok=True)
@@ -46,9 +49,12 @@ def checkout(entry: Entry, *, hide_tests: bool) -> Target:
     try:
         _git(folder, "cat-file", "-e", f"{entry.commit}^{{commit}}")
     except TestwardenError:
-        _git(folder, "fetch", "-q", "--depth", "1", entry.repo, entry.commit)
-    _git(folder, "checkout", "-q", "--force", entry.commit)
+        _git(folder, "fetch", "-q", "--depth", "2", entry.repo, entry.commit)
+    start = f"{entry.commit}^" if entry.set == "bugs" else entry.commit
+    _git(folder, "checkout", "-q", "--force", start)
     _git(folder, "clean", "-qfdx")
+    if fixed:
+        _git(folder, "checkout", "-q", entry.commit, "--", entry.module)
     if hide_tests:
         for pattern in ("test_*.py", "*_test.py"):
             for path in folder.rglob(pattern):

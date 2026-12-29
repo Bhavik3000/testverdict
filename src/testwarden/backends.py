@@ -45,7 +45,8 @@ class Reply:
 
 
 class Backend(Protocol):
-    billed: bool
+    @property
+    def billed(self) -> bool: ...
 
     def count_tokens(self, request: Request) -> int: ...
 

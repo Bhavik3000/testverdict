@@ -1,0 +1,61 @@
+{
+  "faults": [
+    "line 55: AddNot 0",
+    "line 55: ReplaceComparisonOperator_Is_IsNot 0",
+    "line 65: NumberReplacer 0",
+    "line 65: NumberReplacer 1",
+    "line 78: NumberReplacer 2",
+    "line 78: NumberReplacer 3",
+    "line 81: AddNot 1",
+    "line 86: ReplaceComparisonOperator_Eq_Gt 0",
+    "line 86: ReplaceComparisonOperator_Eq_GtE 0",
+    "line 86: ReplaceComparisonOperator_Eq_Is 0",
+    "line 86: ReplaceComparisonOperator_Eq_IsNot 0",
+    "line 86: ReplaceComparisonOperator_Eq_Lt 0",
+    "line 86: ReplaceComparisonOperator_Eq_LtE 0",
+    "line 86: ReplaceComparisonOperator_Eq_NotEq 0",
+    "line 111: AddNot 2"
+  ],
+  "own": {
+    "tests": 11,
+    "coverage": 96.42857142857143,
+    "caught": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "generated": {
+    "tests": 17,
+    "coverage": 96.42857142857143,
+    "caught": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  }
+}
