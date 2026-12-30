@@ -10,7 +10,7 @@ Writes pytest tests for your untested Python code, and flags likely bugs instead
 > reported none. See the [benchmark](bench/README.md) for the method and its limits.
 
 Here `discounted` should take a percentage off, but subtracts the percentage as a plain number. This
-is from a real run on the [example](examples/shop/cart.py), with a few lines left out:
+is from a real run on the [example](examples/shop/cart.py), shortened:
 
 ```text
 $ testwarden write examples/shop/cart.py --diff main
