@@ -10,7 +10,7 @@ import anthropic
 
 from testverdict import report, sandbox
 from testverdict.agent import write_tests
-from testverdict.backends import ApiBackend, Backend, PlanBackend
+from testverdict.backends import ApiBackend, Backend
 from testverdict.changes import find_changes
 from testverdict.errors import TestverdictError
 from testverdict.github import GitHub
@@ -48,11 +48,6 @@ def _parser() -> argparse.ArgumentParser:
     write.add_argument("--model", default=DEFAULT_MODEL, choices=list(PRICES))
     write.add_argument(
         "--max-cost", type=float, default=1.00, metavar="USD", help="spending limit (default 1.00)"
-    )
-    write.add_argument(
-        "--use-plan",
-        action="store_true",
-        help="for your own use: ask the `claude` program you are signed in to, instead of the API",
     )
     write.add_argument(
         "--yes",
@@ -100,7 +95,7 @@ def _write_all(args: argparse.Namespace, github: GitHub | None) -> int:
             github.add_note("No changed functions to test.")
         return 0
     sandbox.require_docker()
-    backend: Backend = PlanBackend.find() if args.use_plan else ApiBackend(_client())
+    backend = ApiBackend(_client())
 
     for target in targets:
         if target.focus:
@@ -111,11 +106,7 @@ def _write_all(args: argparse.Namespace, github: GitHub | None) -> int:
         for item in (target.module_path, *(found.path for found in gather_context(target)))
     }
     print(f"Sends to Anthropic: {', '.join(sent)}")
-    if backend.billed:
-        print(f"Spends at most ${args.max_cost:.2f} with {args.model}.")
-    else:
-        print(f"Counts toward your plan's limits, not an API bill. Model: {args.model}.")
-        print(f"Stops at about ${args.max_cost:.2f} worth of use at API list prices.")
+    print(f"Spends at most ${args.max_cost:.2f} with {args.model}.")
     if not args.yes and not _confirm("Continue?"):
         print("Stopped. Nothing was sent.")
         return 1

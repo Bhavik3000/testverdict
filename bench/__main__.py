@@ -1,7 +1,7 @@
 """Run the benchmark. See bench/README.md.
 
 all    everything that needs the model, in order; carries on where it stopped
-run    ask the model for tests, one module at a time (uses your plan or API key)
+run    ask the model for tests, one module at a time (needs an API key)
 score  measure the saved tests against planted faults, or the fixed bug (no model needed)
 table  print the results as Markdown
 """
@@ -22,7 +22,7 @@ import anthropic
 
 from testverdict import report, sandbox
 from testverdict.agent import Settings, write_tests
-from testverdict.backends import ApiBackend, Backend, PlanBackend, Reply, Request
+from testverdict.backends import ApiBackend, Backend, Reply, Request
 from testverdict.errors import Stalled, TestverdictError
 from testverdict.model import Model
 from testverdict.pricing import PRICES, Usage
@@ -53,10 +53,6 @@ class SavedDraft:
     backend: Backend
     first: dict[str, Any] | None
 
-    @property
-    def billed(self) -> bool:
-        return self.backend.billed
-
     def count_tokens(self, request: Request) -> int:
         return 0 if self.first else self.backend.count_tokens(request)
 
@@ -85,7 +81,6 @@ def main() -> int:
             command.add_argument("--label", default="main", help="keeps separate attempts apart")
         if name in ("all", "run"):
             command.add_argument("--model", default="claude-sonnet-5-6", choices=list(PRICES))
-            command.add_argument("--use-plan", action="store_true")
         if name == "run":
             command.add_argument(
                 "--blind-from", metavar="LABEL", help="no triage, starting from that run's drafts"
@@ -111,7 +106,7 @@ def _all(args: argparse.Namespace) -> int:
 def _run(args: argparse.Namespace) -> int:
     chosen = entries(args.which)
     sandbox.require_docker()
-    backend: Backend = PlanBackend.find() if args.use_plan else ApiBackend(anthropic.Anthropic())
+    backend = ApiBackend(anthropic.Anthropic())
     settings = Settings(triage=args.blind_from is None)
     failed = False
     for entry in chosen:
@@ -120,7 +115,7 @@ def _run(args: argparse.Namespace) -> int:
             print(f"{entry.name}: already done")
             continue
         print(f"{entry.name}: running")
-        source = backend
+        source: Backend = backend
         if args.blind_from:
             source = SavedDraft(backend, _draft(_folder(args.blind_from, entry), args.model))
         failed |= not _run_one(entry, folder, source, args.model, settings)
@@ -153,12 +148,6 @@ def _run_one(
         raise  # not the agent's doing, so there is no result to keep
     except TestverdictError as error:
         problem = str(error)
-    if model.cut_short:
-        # A result from half a run would be unfair to the agent, so it is not kept.
-        raise TestverdictError(
-            f"Your plan's limit was reached during {entry.name}. Run the same command again "
-            "later. Finished modules are kept."
-        )
     if not model.log:
         raise TestverdictError(problem or "The model was never asked.")  # not the agent's doing
 

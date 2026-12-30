@@ -29,13 +29,15 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           tests/stand_in/pull_request.sh demo
-          echo "$PWD/tests/stand_in" >> "$GITHUB_PATH"
+          python3 tests/stand_in/api.py &
       - id: testverdict
         uses: ./
+        env:
+          ANTHROPIC_BASE_URL: http://127.0.0.1:8765
         with:
           base: main
           working-directory: demo
-          arguments: --use-plan
+          anthropic-api-key: not-a-real-key
       - run: test "$BUGS" = 1 && test -f demo/tests/test_cart.py
         env:
           BUGS: ${{ steps.testverdict.outputs.possible-bugs }}

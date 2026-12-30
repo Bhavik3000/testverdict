@@ -57,7 +57,7 @@ Tests that don't make it are never dropped silently. The report lists each one w
 
 ## Use it
 
-You need Python 3.12 or later, Docker, and an Anthropic API key (or [a subscription](#use-a-subscription-instead-of-a-key)).
+You need Python 3.12 or later, Docker, and an Anthropic API key.
 
 ```sh
 uv tool install git+https://github.com/Bhavik3000/testverdict
@@ -125,23 +125,6 @@ other settings are in [`action.yml`](action.yml).
 ```sh
 testverdict write examples/shop/cart.py
 ```
-
-### Use a subscription instead of a key
-
-If you have a paid Claude plan and are signed in to the `claude` command line tool, you can use that
-for your own runs:
-
-```sh
-testverdict write src/yourpackage/billing.py --use-plan
-```
-
-testverdict runs the `claude` program you installed, with no tools and in an empty folder. It never
-sees your sign-in, and it refuses to run if the program is signed in with a paid key. Nothing is
-billed as API use, but the run counts toward your plan's limits. The report shows what the same use
-would cost at API list prices, and `--max-cost` limits that figure approximately.
-
-This is only for running testverdict yourself. Don't put it in a service or run it for other people;
-[use an API key](https://code.claude.com/docs/en/legal-and-compliance) for that.
 
 ### Run tests you already have
 

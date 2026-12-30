@@ -53,9 +53,7 @@ def tests(count: int) -> str:
 
 
 def cost_line(model: Model) -> str:
-    if model.backend.billed:
-        return f"Cost:      ${model.spent:.4f}"
-    return f"Cost:      no API bill; the same use is about ${model.spent:.4f} at API list prices"
+    return f"Cost:      ${model.spent:.4f}"
 
 
 def run_summary(baseline: RunResult, result: RunResult) -> str:
@@ -84,7 +82,6 @@ def save_trace(root: Path, model: Model, outcome: Outcome | None) -> Path:
 
     record = {
         "model": model.name,
-        "billed": model.backend.billed,
         "list_price_usd": model.spent,
         "material": model.material,
         "requests": model.log,

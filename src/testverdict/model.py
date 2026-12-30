@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from testverdict.backends import Backend, OutOfBudget, PlanUsedUp, Request
+from testverdict.backends import Backend, OutOfBudget, Request
 from testverdict.errors import TestverdictError
 from testverdict.pricing import Usage, affordable_output_tokens, cost, price_for
 from testverdict.project import ContextFile, Target
@@ -121,10 +121,7 @@ class BadAnswer(TestverdictError):
 
 @dataclass
 class Model:
-    """Talks to one model about one module, within a budget.
-
-    `spent` counts list prices, also when a plan covers the use and nothing is billed.
-    """
+    """Talks to one model about one module, within a budget."""
 
     backend: Backend
     name: str
@@ -132,7 +129,6 @@ class Model:
     context: list[ContextFile]
     budget: float
     spent: float = 0.0
-    cut_short: bool = False  # the plan ran out, so the result is not the best it could be
     log: list[dict[str, Any]] = field(default_factory=list)
 
     @property
@@ -191,11 +187,7 @@ class Model:
 
     def _ask[Answer: BaseModel](self, task: str, answer: type[Answer]) -> Answer:
         request = self._request(task, answer)
-        try:
-            reply = self.backend.send(request, self._room_for(request))
-        except PlanUsedUp:
-            self.cut_short = True
-            raise
+        reply = self.backend.send(request, self._room_for(request))
         self.spent += reply.list_price
         self.log.append(
             {

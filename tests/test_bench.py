@@ -52,8 +52,6 @@ def test_the_blind_run_starts_from_the_same_draft_then_asks_the_model():
     asked = []
 
     class Backend:
-        billed = False
-
         def count_tokens(self, request):
             return 5
 

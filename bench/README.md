@@ -33,7 +33,8 @@ Sonnet 5.6, 28 and 29 December 2026, on 12 modules and 10 real past bugs from we
 | validators-card | 8 | 0 | 100.0% | 94 of 100 | 89 of 100 | $0.14 |
 | toolz-dicttoolz | 20 | 1 | 100.0% | 49 of 73 | 52 of 73 | $0.10 |
 
-\* What the tokens would cost at API list prices. They ran on a subscription, so nothing was billed.
+\* What the tokens would cost at API list prices. The runs used a
+subscription through an option that has since been removed, so nothing was billed.
 
 "Own tests" are the ones in the project's test file for that module. Its other test files may catch
 more, so this does not show that the projects are poorly tested.
@@ -113,12 +114,9 @@ and raises `ValueError` since 4.16. Someone had
 ## Run it
 
 ```sh
-uv run python -m bench all --use-plan   # or leave out --use-plan to use an API key
+uv run python -m bench all   # needs an API key
 uv run --group bench python -m bench score modules
 uv run --group bench python -m bench score bugs --label triage-1   # and blind-1, triage-2, blind-2
 ```
 
-If a plan's limit is reached, the module it was on is not saved. Run the same command later and it
-carries on from there. `score` needs no model.
-
-Costs are what the tokens would cost at API list prices, not money that was spent.
+If `all` is stopped, run it again and it carries on with the next module. `score` needs no model.
