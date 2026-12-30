@@ -1,5 +1,7 @@
 # testwarden
 
+[![CI](https://github.com/Bhavik3000/testwarden/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Bhavik3000/testwarden/actions/workflows/ci.yml)
+
 Writes pytest tests for your untested Python code, and flags likely bugs instead of hiding them.
 
 > **Status: early, but measured.** On 12 modules from well-known libraries, its tests caught 84% of
@@ -7,7 +9,27 @@ Writes pytest tests for your untested Python code, and flags likely bugs instead
 > with no hint, it reported 4 at least once in two tries. With the triage step switched off, it
 > reported none. See the [benchmark](bench/README.md) for the method and its limits.
 
+Here `discounted` should take a percentage off, but subtracts the percentage as a plain number. This
+is from a real run on the [example](examples/shop/cart.py), with a few lines left out:
+
+```text
+$ testwarden write examples/shop/cart.py --diff main
+Changed in cart.py: discounted
+...
+POSSIBLE BUGS IN YOUR CODE
+  test_discounted_edges
+    Your files say: Take a percentage off an amount.
+    Taking 100% off any amount leaves 0, and any percentage off 0 is still 0. The module subtracts
+    the percent itself, so it can return negative values such as -30. The inputs are within the
+    documented range of 0 to 100.
+    Failure: assert -30 == 0 ± 1.0e-12
+...
+Kept:      2 tests
+Coverage:  100.0% of the lines in the changed functions
+```
+
 ## Why
+
 
 Tools that generate tests often edit or throw away a test that fails. Sometimes that test was right
 and the code was wrong, so the tool hides the bug. In

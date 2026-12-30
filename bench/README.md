@@ -78,7 +78,8 @@ alarm: the project's own tests expect the `TypeError` that was reported in toolz
 
 `modules.toml` lists the modules, at pinned commits, and the rules for choosing them. Before each run
 the project's own `test_*.py` and `*_test.py` files are removed, so the model can't see them.
-Everything the agent did is saved in `results/`, failures included.
+Everything the agent did is saved in `results/`, failures included. Those files quote the projects' code,
+under [their own licences](results/licenses/README.md).
 
 **Are the tests good?** On 12 modules, `score` plants up to 100 small faults and counts how many the
 tests catch. The faults come from [Cosmic Ray](https://github.com/sixty-north/cosmic-ray), not from
