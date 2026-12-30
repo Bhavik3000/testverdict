@@ -3,9 +3,9 @@ import uuid
 
 import pytest
 
-from testwarden import sandbox
-from testwarden.errors import TestwardenError
-from testwarden.project import load_target
+from testverdict import sandbox
+from testverdict.errors import TestverdictError
+from testverdict.project import load_target
 
 pytestmark = pytest.mark.docker
 
@@ -116,7 +116,7 @@ def test_endless_test_is_stopped_and_its_container_removed(cart, monkeypatch):
     assert result.timed_out
     assert not result.all_passed
     running = subprocess.run(
-        ["docker", "ps", "-q", "--filter", f"name=testwarden-{name.hex[:12]}"],
+        ["docker", "ps", "-q", "--filter", f"name=testverdict-{name.hex[:12]}"],
         capture_output=True,
         text=True,
     )
@@ -129,6 +129,6 @@ def test_file_that_cannot_be_collected_is_not_a_pass(cart):
 
 
 def test_uninstallable_project_gives_the_reason(make_project):
-    root = make_project({"cart.py": "", "requirements.txt": "no-such-package-testwarden==9\n"})
-    with pytest.raises(TestwardenError, match="no-such-package-testwarden"):
+    root = make_project({"cart.py": "", "requirements.txt": "no-such-package-testverdict==9\n"})
+    with pytest.raises(TestverdictError, match="no-such-package-testverdict"):
         sandbox.build_image(load_target(root / "cart.py"))

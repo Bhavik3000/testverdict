@@ -1,7 +1,7 @@
 import pytest
 
-from testwarden.evidence import Evidence
-from testwarden.project import ContextFile, load_target
+from testverdict.evidence import Evidence
+from testverdict.project import ContextFile, load_target
 
 CART = '''\
 """Prices for a shop."""

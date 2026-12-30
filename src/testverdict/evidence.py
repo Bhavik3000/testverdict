@@ -6,7 +6,7 @@ import ast
 import io
 import tokenize
 
-from testwarden.project import ContextFile, Target
+from testverdict.project import ContextFile, Target
 
 SHORTEST_QUOTE = 6  # letters and symbols; shorter quotes match almost anything
 

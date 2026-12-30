@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from testwarden.errors import TestwardenError
-from testwarden.project import gather_context, install_commands, load_target, snapshot_files
+from testverdict.errors import TestverdictError
+from testverdict.project import gather_context, install_commands, load_target, snapshot_files
 
 
 def test_finds_import_name_in_src_layout(make_project):
@@ -28,7 +28,7 @@ def test_package_init_is_tested_as_the_package(make_project):
 @pytest.mark.parametrize("name", ["notes.txt", "missing.py", "not-a-name.py"])
 def test_rejects_what_cannot_be_imported(make_project, name):
     root = make_project({"notes.txt": "", "not-a-name.py": ""})
-    with pytest.raises(TestwardenError):
+    with pytest.raises(TestverdictError):
         load_target(root / name)
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from testwarden.errors import TestwardenError
+from testverdict.errors import TestverdictError
 
 
 @dataclass(frozen=True)
@@ -43,7 +43,7 @@ class Usage:
 def price_for(model: str, prompt_tokens: int) -> Price:
     if model not in PRICES:
         known = ", ".join(PRICES)
-        raise TestwardenError(
+        raise TestverdictError(
             f"No price is known for {model}, so its cost can't be capped. Use one of: {known}."
         )
     if prompt_tokens > LONG_PROMPT_TOKENS and model in LONG_PROMPT_PRICES:

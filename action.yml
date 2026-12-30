@@ -1,4 +1,4 @@
-name: testwarden
+name: testverdict
 description: Test the Python functions a pull request changed, and flag likely bugs in them.
 inputs:
   anthropic-api-key:
@@ -17,7 +17,7 @@ inputs:
     description: The project's folder.
     default: "."
   arguments:
-    description: More arguments for `testwarden write`, such as `--python 3.12`.
+    description: More arguments for `testverdict write`, such as `--python 3.12`.
     default: ""
 outputs:
   possible-bugs:
@@ -50,7 +50,7 @@ runs:
         unset INPUT_KEY
         read -ra more <<< "$ARGUMENTS"
         code=0
-        uvx --python 3.12 --from "$ACTION" testwarden write \
+        uvx --python 3.12 --from "$ACTION" testverdict write \
           --diff "$BASE" --yes --github --max-cost "$MAX_COST" "${more[@]}" || code=$?
         # 1 means that it found a possible bug or kept no tests, which is a result and not a failure.
         if [ "$code" -gt 1 ]; then exit "$code"; fi
@@ -60,7 +60,7 @@ runs:
     - if: ${{ !cancelled() }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: testwarden
-        path: ${{ inputs.working-directory }}/**/.testwarden/runs/
+        name: testverdict
+        path: ${{ inputs.working-directory }}/**/.testverdict/runs/
         include-hidden-files: true
         if-no-files-found: ignore

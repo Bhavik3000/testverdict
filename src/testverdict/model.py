@@ -7,10 +7,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from testwarden.backends import Backend, OutOfBudget, PlanUsedUp, Request
-from testwarden.errors import TestwardenError
-from testwarden.pricing import Usage, affordable_output_tokens, cost, price_for
-from testwarden.project import ContextFile, Target
+from testverdict.backends import Backend, OutOfBudget, PlanUsedUp, Request
+from testverdict.errors import TestverdictError
+from testverdict.pricing import Usage, affordable_output_tokens, cost, price_for
+from testverdict.project import ContextFile, Target
 
 DEFAULT_MODEL = "claude-opus-5-6"
 MAX_OUTPUT_TOKENS = 32_000
@@ -115,7 +115,7 @@ class Trouble:
     case: TestCase | None = None
 
 
-class BadAnswer(TestwardenError):
+class BadAnswer(TestverdictError):
     """The model stopped early or its answer can't be used."""
 
 

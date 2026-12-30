@@ -8,22 +8,22 @@ from pathlib import Path
 
 import anthropic
 
-from testwarden import report, sandbox
-from testwarden.agent import write_tests
-from testwarden.backends import ApiBackend, Backend, PlanBackend
-from testwarden.changes import find_changes
-from testwarden.errors import TestwardenError
-from testwarden.github import GitHub
-from testwarden.model import DEFAULT_MODEL, Model
-from testwarden.pricing import PRICES
-from testwarden.project import Target, gather_context, load_target
+from testverdict import report, sandbox
+from testverdict.agent import write_tests
+from testverdict.backends import ApiBackend, Backend, PlanBackend
+from testverdict.changes import find_changes
+from testverdict.errors import TestverdictError
+from testverdict.github import GitHub
+from testverdict.model import DEFAULT_MODEL, Model
+from testverdict.pricing import PRICES
+from testverdict.project import Target, gather_context, load_target
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
         return int(args.run(args))
-    except TestwardenError as error:
+    except TestverdictError as error:
         print(f"error: {error}", file=sys.stderr)
     except (anthropic.AuthenticationError, anthropic.PermissionDeniedError):
         print("error: The Anthropic API did not accept your credentials.", file=sys.stderr)
@@ -37,7 +37,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="testwarden", description=__doc__)
+    parser = argparse.ArgumentParser(prog="testverdict", description=__doc__)
     commands = parser.add_subparsers(required=True)
 
     write = commands.add_parser("write", help="write tests for a module")
@@ -84,7 +84,7 @@ def _write(args: argparse.Namespace) -> int:
     github.start()
     try:
         return _write_all(args, github)
-    except TestwardenError as error:
+    except TestverdictError as error:
         github.add_note(f"Error: {error}")
         print(f"error: {error}", file=sys.stderr, flush=True)  # before GitHub obeys commands again
         return 2
@@ -129,7 +129,7 @@ def _write_all(args: argparse.Namespace, github: GitHub | None) -> int:
         model = _model(args, backend, target, args.max_cost - spent)
         try:
             code = max(code, _write_one(args, model, github))
-        except TestwardenError as error:  # the other modules may still work
+        except TestverdictError as error:  # the other modules may still work
             print(f"error: {error}", file=sys.stderr)
             if github:
                 github.add_note(f"{target.module_path.as_posix()}: {error}")
@@ -141,10 +141,10 @@ def _write_all(args: argparse.Namespace, github: GitHub | None) -> int:
 def _targets(args: argparse.Namespace) -> list[Target]:
     if args.diff is None:
         if args.module is None:
-            raise TestwardenError("Name a module to test, or use --diff to test what changed.")
+            raise TestverdictError("Name a module to test, or use --diff to test what changed.")
         return [load_target(args.module)]
     if args.module and not args.module.is_file():
-        raise TestwardenError(f"{args.module} is not a Python file.")
+        raise TestverdictError(f"{args.module} is not a Python file.")
     folder = args.module.resolve().parent if args.module else Path.cwd()
     changes = find_changes(args.diff, folder, args.module)
     for reason in changes.skipped:
@@ -166,9 +166,9 @@ def _write_one(args: argparse.Namespace, model: Model, github: GitHub | None) ->
     baseline = sandbox.measure_import(target, image, limits)
     try:
         outcome = write_tests(target, image, model, limits, say=print)
-    except TestwardenError as error:
+    except TestverdictError as error:
         folder = report.save_trace(target.root, model, None)
-        raise TestwardenError(
+        raise TestverdictError(
             f"{error}\n{report.cost_line(model)}\nDetails are in {folder.relative_to(target.root)}."
         ) from error
     folder = report.save_trace(target.root, model, outcome)
@@ -200,7 +200,7 @@ def _write_one(args: argparse.Namespace, model: Model, github: GitHub | None) ->
 def _check(args: argparse.Namespace) -> int:
     target = load_target(args.module)
     if not args.tests.is_file():
-        raise TestwardenError(f"{args.tests} is not a file.")
+        raise TestverdictError(f"{args.tests} is not a file.")
     sandbox.require_docker()
     limits = sandbox.Limits(seconds=args.timeout)
     image = sandbox.build_image(target, args.python)
@@ -215,7 +215,7 @@ def _check(args: argparse.Namespace) -> int:
 def _client() -> anthropic.Anthropic:
     client = anthropic.Anthropic()
     if not (client.api_key or client.auth_token or client.credentials):
-        raise TestwardenError(
+        raise TestverdictError(
             "No Anthropic credentials found. Run `ant auth login` or set ANTHROPIC_API_KEY."
         )
     return client

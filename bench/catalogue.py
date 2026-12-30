@@ -7,8 +7,8 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from testwarden.errors import TestwardenError
-from testwarden.project import Target, load_target
+from testverdict.errors import TestverdictError
+from testverdict.project import Target, load_target
 
 HERE = Path(__file__).parent
 CACHE = HERE / ".cache"
@@ -32,7 +32,7 @@ def entries(wanted: str) -> list[Entry]:
     chosen = [entry for entry in found if wanted in (entry.set, entry.name)]
     if not chosen:
         known = sorted({entry.set for entry in found} | {entry.name for entry in found})
-        raise TestwardenError(f"No set or module is called {wanted}. Known: {', '.join(known)}.")
+        raise TestverdictError(f"No set or module is called {wanted}. Known: {', '.join(known)}.")
     return chosen
 
 
@@ -48,7 +48,7 @@ def checkout(entry: Entry, *, hide_tests: bool, fixed: bool = False) -> Target:
         _git(folder, "config", "core.autocrlf", "false")  # the same bytes on Windows
     try:
         _git(folder, "cat-file", "-e", f"{entry.commit}^{{commit}}")
-    except TestwardenError:
+    except TestverdictError:
         _git(folder, "fetch", "-q", "--depth", "2", entry.repo, entry.commit)
     start = f"{entry.commit}^" if entry.set == "bugs" else entry.commit
     _git(folder, "checkout", "-q", "--force", start)
@@ -67,4 +67,4 @@ def _git(folder: Path, *arguments: str) -> None:
         ["git", *arguments], cwd=folder, capture_output=True, encoding="utf-8", errors="replace"
     )
     if done.returncode != 0:
-        raise TestwardenError(f"git {arguments[0]} failed: {done.stderr.strip()}")
+        raise TestverdictError(f"git {arguments[0]} failed: {done.stderr.strip()}")

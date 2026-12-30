@@ -1,4 +1,4 @@
-from testwarden.mutants import all_mutants, choose
+from testverdict.mutants import all_mutants, choose
 
 SOURCE = '''\
 RATE = 5

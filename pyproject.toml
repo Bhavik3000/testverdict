@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "testwarden"
+name = "testverdict"
 version = "0.1.0"
 description = "Writes pytest tests for your untested Python code, and flags likely bugs instead of hiding them."
 readme = "README.md"
@@ -13,7 +13,7 @@ license-files = ["LICENSE"]
 dependencies = ["anthropic>=2.25,<3", "pydantic>=2.7"]
 
 [project.scripts]
-testwarden = "testwarden.cli:main"
+testverdict = "testverdict.cli:main"
 
 [dependency-groups]
 dev = [
@@ -35,7 +35,7 @@ line-length = 100
 extend-exclude = ["bench/results"]  # kept exactly as the agent wrote them
 
 [tool.ruff.per-file-target-version]
-"src/testwarden/in_sandbox/*" = "py39"  # these run on the tested project's Python
+"src/testverdict/in_sandbox/*" = "py39"  # these run on the tested project's Python
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]

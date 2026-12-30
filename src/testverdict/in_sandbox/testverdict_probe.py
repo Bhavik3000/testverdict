@@ -1,6 +1,6 @@
 """Find names and calls in a test file that don't exist in the installed packages.
 
-Usage: testwarden_probe.py TEST_FILE RESULTS
+Usage: testverdict_probe.py TEST_FILE RESULTS
 
 It reports only what it is sure of. Names that are assigned again in the file are skipped, and so
 are values it can't know without running the tests.

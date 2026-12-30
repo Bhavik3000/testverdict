@@ -5,11 +5,11 @@ import subprocess
 import pytest
 from test_model import FakeApi
 
-from testwarden import cli, sandbox
-from testwarden.agent import Outcome, SetAside
-from testwarden.errors import TestwardenError
-from testwarden.model import TestCase
-from testwarden.sandbox import Coverage, RunResult, TestOutcome
+from testverdict import cli, sandbox
+from testverdict.agent import Outcome, SetAside
+from testverdict.errors import TestverdictError
+from testverdict.model import TestCase
+from testverdict.sandbox import Coverage, RunResult, TestOutcome
 
 KEPT = "def test_add():\n    assert add(1, 1) == 2\n"
 BUG = SetAside(
@@ -62,7 +62,7 @@ def test_a_possible_bug_is_shown_first_and_changes_the_exit_code(run, capsys):
     code, root = run(outcome(BUG), "--yes")
     assert code == 1
     assert (root / "tests/test_cart.py").read_text() == KEPT
-    assert [p.read_text() for p in root.glob(".testwarden/runs/*/possible_bug/test_sub.py")] == [
+    assert [p.read_text() for p in root.glob(".testverdict/runs/*/possible_bug/test_sub.py")] == [
         BUG.code
     ]
     output = capsys.readouterr().out
@@ -80,7 +80,7 @@ def test_nothing_is_saved_when_nothing_is_kept(run):
 def test_nothing_happens_without_consent(run):
     code, root = run(outcome(), answers=["n"])
     assert code == 1
-    assert not (root / ".testwarden").exists()
+    assert not (root / ".testverdict").exists()
 
 
 def test_user_can_decline_the_file_after_seeing_it(run):
@@ -89,10 +89,10 @@ def test_user_can_decline_the_file_after_seeing_it(run):
 
 
 def test_a_failed_run_still_says_what_it_spent(run, capsys):
-    code, root = run(TestwardenError("It broke."), "--yes")
+    code, root = run(TestverdictError("It broke."), "--yes")
     assert code == 2
     assert "Cost:      $0.0000" in capsys.readouterr().err
-    assert list(root.glob(".testwarden/runs/*/run.json"))
+    assert list(root.glob(".testverdict/runs/*/run.json"))
 
 
 def test_missing_credentials_are_explained(make_project, monkeypatch, capsys, tmp_path):
@@ -118,7 +118,7 @@ def test_diff_covers_every_changed_module_within_one_limit(run, make_project, ca
         budgets.append((target.focus, model.budget))
         model.spent = 0.25
         if target.import_name == "other":
-            raise TestwardenError("It broke.")
+            raise TestverdictError("It broke.")
         return outcome()
 
     monkeypatch.setattr(cli, "write_tests", write_tests)

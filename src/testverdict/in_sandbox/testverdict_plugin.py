@@ -9,9 +9,9 @@ import os
 import random
 from typing import Any
 
-MODULE = os.environ.get("TESTWARDEN_MODULE", "")
-MUTANT = os.environ.get("TESTWARDEN_MUTANT", "")
-SEED = os.environ.get("TESTWARDEN_SEED", "")
+MODULE = os.environ.get("TESTVERDICT_MODULE", "")
+MUTANT = os.environ.get("TESTVERDICT_MUTANT", "")
+SEED = os.environ.get("TESTVERDICT_SEED", "")
 
 if MUTANT:
     original = importlib.machinery.SourceFileLoader.get_code

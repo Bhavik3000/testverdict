@@ -30,7 +30,7 @@ jobs:
       - run: |
           tests/stand_in/pull_request.sh demo
           echo "$PWD/tests/stand_in" >> "$GITHUB_PATH"
-      - id: testwarden
+      - id: testverdict
         uses: ./
         with:
           base: main
@@ -38,7 +38,7 @@ jobs:
           arguments: --use-plan
       - run: test "$BUGS" = 1 && test -f demo/tests/test_cart.py
         env:
-          BUGS: ${{ steps.testwarden.outputs.possible-bugs }}
+          BUGS: ${{ steps.testverdict.outputs.possible-bugs }}
 
   windows:  # the runner has no Linux containers, so the sandbox tests are left out
     runs-on: windows-latest

@@ -6,7 +6,7 @@ import ast
 from dataclasses import dataclass
 from typing import Literal
 
-from testwarden.suite import FunctionNode, tests_in
+from testverdict.suite import FunctionNode, tests_in
 
 Kind = Literal["no_assertion", "always_true", "only_mocks", "skipped", "reads_source"]
 

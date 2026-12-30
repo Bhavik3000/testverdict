@@ -1,6 +1,6 @@
 import pytest
 
-from testwarden.checks import find_problems
+from testverdict.checks import find_problems
 
 
 def kinds(body, extra=""):

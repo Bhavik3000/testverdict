@@ -20,13 +20,13 @@ from typing import Any
 
 import anthropic
 
-from testwarden import report, sandbox
-from testwarden.agent import Settings, write_tests
-from testwarden.backends import ApiBackend, Backend, PlanBackend, Reply, Request
-from testwarden.errors import Stalled, TestwardenError
-from testwarden.model import Model
-from testwarden.pricing import PRICES, Usage
-from testwarden.project import gather_context
+from testverdict import report, sandbox
+from testverdict.agent import Settings, write_tests
+from testverdict.backends import ApiBackend, Backend, PlanBackend, Reply, Request
+from testverdict.errors import Stalled, TestverdictError
+from testverdict.model import Model
+from testverdict.pricing import PRICES, Usage
+from testverdict.project import gather_context
 
 from .catalogue import HERE, PYTHON, Entry, checkout, entries
 
@@ -93,7 +93,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         return int(args.action(args))
-    except TestwardenError as error:
+    except TestverdictError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
 
@@ -130,10 +130,10 @@ def _run(args: argparse.Namespace) -> int:
 
 def _draft(folder: Path, model: str) -> dict[str, Any]:
     if not (folder / "run.json").exists():
-        raise TestwardenError(f"There is no earlier run in {folder} to start from.")
+        raise TestverdictError(f"There is no earlier run in {folder} to start from.")
     record = _load(folder / "run.json")
     if record["model"] != model:
-        raise TestwardenError(f"The run in {folder} used {record['model']}, not {model}.")
+        raise TestverdictError(f"The run in {folder} used {record['model']}, not {model}.")
     first: dict[str, Any] = record["requests"][0]
     return first
 
@@ -151,16 +151,16 @@ def _run_one(
         outcome = write_tests(target, image, model, limits, settings, lambda s: print(f"  {s}"))
     except Stalled:
         raise  # not the agent's doing, so there is no result to keep
-    except TestwardenError as error:
+    except TestverdictError as error:
         problem = str(error)
     if model.cut_short:
         # A result from half a run would be unfair to the agent, so it is not kept.
-        raise TestwardenError(
+        raise TestverdictError(
             f"Your plan's limit was reached during {entry.name}. Run the same command again "
             "later. Finished modules are kept."
         )
     if not model.log:
-        raise TestwardenError(problem or "The model was never asked.")  # not the agent's doing
+        raise TestverdictError(problem or "The model was never asked.")  # not the agent's doing
 
     if folder.exists():
         shutil.rmtree(folder)
@@ -173,7 +173,7 @@ def _run_one(
             "entry": asdict(entry),
             "model": model_name,
             "settings": asdict(settings),
-            "testwarden": _version(),
+            "testverdict": _version(),
             "error": problem,
             "kept": len(outcome.kept) if outcome else 0,
             "recorded": len(outcome.recorded) if outcome else 0,
@@ -230,7 +230,7 @@ def _score_bug(entry: Entry, folder: Path) -> dict[str, Any]:
             return []
         result = sandbox.run_tests(target, image, path.read_text(encoding="utf-8"))
         if not result.outcomes:
-            raise TestwardenError(f"{path} could not run on the fixed version.")
+            raise TestverdictError(f"{path} could not run on the fixed version.")
         return sorted({o.test for o in result.outcomes if o.status in ("failed", "error")})
 
     def passing(fate: str) -> dict[str, bool]:

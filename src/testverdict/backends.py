@@ -12,14 +12,14 @@ from typing import Any, Protocol
 
 import anthropic
 
-from testwarden.errors import TestwardenError
-from testwarden.pricing import Usage, cost
+from testverdict.errors import TestverdictError
+from testverdict.pricing import Usage, cost
 
 PLAN_SECONDS = 1_200
 PLAN_OVERHEAD_TOKENS = 1_500  # what the command line tool adds to each prompt, rounded up
 
 
-class OutOfBudget(TestwardenError):
+class OutOfBudget(TestverdictError):
     """The next request might cost more than what is left."""
 
 
@@ -99,7 +99,7 @@ def _api_arguments(request: Request) -> dict[str, Any]:
 class PlanBackend:
     """Asks the `claude` program on this computer, which its user has signed in to.
 
-    testwarden never sees the sign-in. The program runs as installed, with no tools, in an empty
+    testverdict never sees the sign-in. The program runs as installed, with no tools, in an empty
     folder, so it can only answer.
     """
 
@@ -111,7 +111,7 @@ class PlanBackend:
         # On Windows, npm installs a .cmd wrapper that garbles quoted arguments.
         program = shutil.which("claude.exe" if os.name == "nt" else "claude")
         if program is None:
-            raise TestwardenError(
+            raise TestverdictError(
                 "--use-plan needs the `claude` program. Install it from "
                 "https://code.claude.com/docs/en/setup, then open a new terminal."
             )
@@ -125,11 +125,11 @@ class PlanBackend:
         try:
             method = json.loads(done.stdout)["authMethod"]
         except (ValueError, KeyError, TypeError) as error:
-            raise TestwardenError(
+            raise TestverdictError(
                 "Could not tell how `claude` is signed in. Update it with `claude update`."
             ) from error
         if method not in ("claude.ai", "oauth_token"):
-            raise TestwardenError(
+            raise TestverdictError(
                 f"`claude` is not signed in with a plan (it reports: {method}). "
                 "Run `claude auth login` and choose your subscription."
             )
@@ -154,12 +154,12 @@ class PlanBackend:
             return _plan_reply(result)
         except (ValueError, KeyError, TypeError) as error:
             detail = (done.stderr or done.stdout).strip()[-500:]
-            raise TestwardenError(f"`claude` gave no usable answer. {detail}") from error
+            raise TestverdictError(f"`claude` gave no usable answer. {detail}") from error
 
     def _run(
         self, arguments: list[str], text: str, environment: dict[str, str], seconds: int
     ) -> subprocess.CompletedProcess[str]:
-        with tempfile.TemporaryDirectory(prefix="testwarden-") as empty:
+        with tempfile.TemporaryDirectory(prefix="testverdict-") as empty:
             try:
                 return subprocess.run(
                     [self.program, *arguments],
@@ -172,9 +172,9 @@ class PlanBackend:
                     timeout=seconds,
                 )
             except subprocess.TimeoutExpired as error:
-                raise TestwardenError(f"`claude` did not finish in {seconds} seconds.") from error
+                raise TestverdictError(f"`claude` did not finish in {seconds} seconds.") from error
             except OSError as error:
-                raise TestwardenError(f"Could not start `claude`: {error}") from error
+                raise TestverdictError(f"Could not start `claude`: {error}") from error
 
 
 def _plan_environment() -> dict[str, str]:
@@ -202,5 +202,5 @@ def _plan_reply(result: dict[str, Any]) -> Reply:
     if result.get("api_error_status") == 429:
         raise PlanUsedUp(f"Your plan's limit is used up for now. {message}")
     if result.get("api_error") or result.get("api_error_status"):
-        raise TestwardenError(f"`claude` stopped: {message}")
+        raise TestverdictError(f"`claude` stopped: {message}")
     return Reply(message, str(result.get("subtype")), usage, price)

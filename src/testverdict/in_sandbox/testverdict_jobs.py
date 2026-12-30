@@ -1,6 +1,6 @@
 """Run the same test file many times with different settings, and record which tests failed.
 
-Usage: testwarden_jobs.py JOBS TEST_FILE RESULTS SECONDS
+Usage: testverdict_jobs.py JOBS TEST_FILE RESULTS SECONDS
 JOBS is a JSON list of environments. RESULTS gets one entry per job that ran: the failed tests,
 or null if the job ran out of time or crashed.
 """
@@ -14,14 +14,14 @@ import sys
 import time
 import xml.etree.ElementTree as ElementTree
 
-REPORT = "/tmp/testwarden-junit.xml"
+REPORT = "/tmp/testverdict-junit.xml"
 
 
 def run(test_file: str, environment: dict[str, str], seconds: float) -> list[str] | None:
     if os.path.exists(REPORT):
         os.remove(REPORT)
     command = [sys.executable, "-m", "pytest", test_file, "-o", "addopts=", "-q", "--tb=no"]
-    command += ["-p", "no:cacheprovider", "-p", "testwarden_plugin", "--junitxml=" + REPORT]
+    command += ["-p", "no:cacheprovider", "-p", "testverdict_plugin", "--junitxml=" + REPORT]
     try:
         subprocess.run(
             command,

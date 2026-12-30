@@ -1,6 +1,6 @@
-# testwarden
+# testverdict
 
-[![CI](https://github.com/Bhavik3000/testwarden/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Bhavik3000/testwarden/actions/workflows/ci.yml)
+[![CI](https://github.com/Bhavik3000/testverdict/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Bhavik3000/testverdict/actions/workflows/ci.yml)
 
 Writes pytest tests for your untested Python code, and flags likely bugs instead of hiding them.
 
@@ -13,7 +13,7 @@ Here `discounted` should take a percentage off, but subtracts the percentage as 
 is from a real run on the [example](examples/shop/cart.py), shortened:
 
 ```text
-$ testwarden write examples/shop/cart.py --diff main
+$ testverdict write examples/shop/cart.py --diff main
 Changed in cart.py: discounted
 ...
 POSSIBLE BUGS IN YOUR CODE
@@ -36,7 +36,7 @@ and the code was wrong, so the tool hides the bug. In
 [one study](https://arxiv.org/html/2412.14137v1), 68% of the tests one popular tool kept passed on
 buggy code and failed on the correct version.
 
-testwarden decides whether the test or the code is wrong before it repairs anything.
+testverdict decides whether the test or the code is wrong before it repairs anything.
 
 ## How it works
 
@@ -60,10 +60,10 @@ Tests that don't make it are never dropped silently. The report lists each one w
 You need Python 3.12 or later, Docker, and an Anthropic API key (or [a subscription](#use-a-subscription-instead-of-a-key)).
 
 ```sh
-uv tool install git+https://github.com/Bhavik3000/testwarden
+uv tool install git+https://github.com/Bhavik3000/testverdict
 export ANTHROPIC_API_KEY=...   # or sign in with `ant auth login`
 cd path/to/your/project        # a folder you can write to
-testwarden write src/yourpackage/billing.py
+testverdict write src/yourpackage/billing.py
 ```
 
 It tells you which files it will send and the most it can spend, and asks before doing either. The
@@ -73,7 +73,7 @@ never overwrites a file. The exit code is 1 if it finds a possible bug or keeps 
 ### Test only what your branch changed
 
 ```sh
-testwarden write --diff main
+testverdict write --diff main
 ```
 
 This finds the functions you added or changed since your branch left `main`, including uncommitted
@@ -91,12 +91,12 @@ functions, and the run's page shows the full report with tests you can copy. It 
 push or change your code.
 
 ```yaml
-name: testwarden
+name: testverdict
 on: pull_request
 permissions:
   contents: read
 concurrency:  # a new push replaces the run before it
-  group: testwarden-${{ github.ref }}
+  group: testverdict-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   test:
@@ -108,7 +108,7 @@ jobs:
         with:
           fetch-depth: 0  # to find where the branch started
           persist-credentials: false
-      - uses: Bhavik3000/testwarden@main
+      - uses: Bhavik3000/testverdict@main
         with:
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
           arguments: --model claude-sonnet-5-6
@@ -123,7 +123,7 @@ other settings are in [`action.yml`](action.yml).
 `examples/shop/cart.py` is a small module with one bug in it. See whether the report finds it:
 
 ```sh
-testwarden write examples/shop/cart.py
+testverdict write examples/shop/cart.py
 ```
 
 ### Use a subscription instead of a key
@@ -132,15 +132,15 @@ If you have a paid Claude plan and are signed in to the `claude` command line to
 for your own runs:
 
 ```sh
-testwarden write src/yourpackage/billing.py --use-plan
+testverdict write src/yourpackage/billing.py --use-plan
 ```
 
-testwarden runs the `claude` program you installed, with no tools and in an empty folder. It never
+testverdict runs the `claude` program you installed, with no tools and in an empty folder. It never
 sees your sign-in, and it refuses to run if the program is signed in with a paid key. Nothing is
 billed as API use, but the run counts toward your plan's limits. The report shows what the same use
 would cost at API list prices, and `--max-cost` limits that figure approximately.
 
-This is only for running testwarden yourself. Don't put it in a service or run it for other people;
+This is only for running testverdict yourself. Don't put it in a service or run it for other people;
 [use an API key](https://code.claude.com/docs/en/legal-and-compliance) for that.
 
 ### Run tests you already have
@@ -148,7 +148,7 @@ This is only for running testwarden yourself. Don't put it in a service or run i
 To run a test file you already have in the same sandbox, without an API key:
 
 ```sh
-testwarden check src/yourpackage/billing.py tests/test_billing.py
+testverdict check src/yourpackage/billing.py tests/test_billing.py
 ```
 
 ## What leaves your machine
@@ -164,7 +164,7 @@ so tests can't change the original. Files ignored by git, `.env*` files and priv
 copied. Your API key never enters the container.
 
 Installing your project's dependencies does need the network, so that step runs without these limits.
-Behind a proxy, pass extra `docker build` arguments in `TESTWARDEN_DOCKER_BUILD_ARGS`.
+Behind a proxy, pass extra `docker build` arguments in `TESTVERDICT_DOCKER_BUILD_ARGS`.
 
 ## Develop
 

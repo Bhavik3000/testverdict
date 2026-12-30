@@ -23,13 +23,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-from testwarden.errors import TestwardenError
-from testwarden.mutants import Mutant
-from testwarden.project import Target, install_commands, snapshot_files
+from testverdict.errors import TestverdictError
+from testverdict.mutants import Mutant
+from testverdict.project import Target, install_commands, snapshot_files
 
 WORK = "/work"
 OUT = "/out"
-TOOLS = "/testwarden"
+TOOLS = "/testverdict"
 IN_SANDBOX = Path(__file__).parent / "in_sandbox"
 # Used instead of the project's own settings, which would change what is measured.
 COVERAGE_SETTINGS = """\
@@ -42,7 +42,7 @@ show_contexts = true
 SANDBOX_USER = "10001:10001"
 BUILD_TIMEOUT = 900
 # Extra `docker build` arguments, for machines behind a proxy or a private package index.
-BUILD_ARGS_VARIABLE = "TESTWARDEN_DOCKER_BUILD_ARGS"
+BUILD_ARGS_VARIABLE = "TESTVERDICT_DOCKER_BUILD_ARGS"
 
 Status = Literal["passed", "failed", "error", "skipped"]
 
@@ -118,9 +118,9 @@ class Limits:
 
 def require_docker() -> None:
     if shutil.which("docker") is None:
-        raise TestwardenError("Docker is not installed. See https://docs.docker.com/get-docker/.")
+        raise TestverdictError("Docker is not installed. See https://docs.docker.com/get-docker/.")
     if subprocess.run(["docker", "info"], capture_output=True, check=False).returncode != 0:
-        raise TestwardenError("Docker is installed but not running. Start it and try again.")
+        raise TestverdictError("Docker is installed but not running. Start it and try again.")
 
 
 def dockerfile(target: Target, python: str) -> str:
@@ -143,7 +143,7 @@ def dockerfile(target: Target, python: str) -> str:
 def build_image(target: Target, python: str | None = None) -> str:
     """Build an image holding the project and its dependencies. Returns the image id."""
     python = python or f"{sys.version_info.major}.{sys.version_info.minor}"
-    with tempfile.TemporaryDirectory(prefix="testwarden-") as folder:
+    with tempfile.TemporaryDirectory(prefix="testverdict-") as folder:
         context = Path(folder) / "context"
         for name in snapshot_files(target.root):
             destination = context / name
@@ -174,10 +174,10 @@ def build_image(target: Target, python: str | None = None) -> str:
                 check=False,
             )
         except subprocess.TimeoutExpired as error:
-            raise TestwardenError("Installing the project took over 15 minutes.") from error
+            raise TestverdictError("Installing the project took over 15 minutes.") from error
         if result.returncode != 0:
             tail = "\n".join(result.stderr.strip().splitlines()[-15:])
-            raise TestwardenError(f"The project could not be installed in the sandbox:\n{tail}")
+            raise TestverdictError(f"The project could not be installed in the sandbox:\n{tail}")
         return id_file.read_text(encoding="utf-8").strip()
 
 
@@ -191,7 +191,9 @@ def measure_import(target: Target, image: str, limits: Limits = Limits()) -> Run
     result = run_tests(target, image, code, limits)
     if not result.all_passed:
         tail = "\n".join(result.output.strip().splitlines()[-15:])
-        raise TestwardenError(f"{target.import_name} could not be imported in the sandbox:\n{tail}")
+        raise TestverdictError(
+            f"{target.import_name} could not be imported in the sandbox:\n{tail}"
+        )
     return result
 
 
@@ -234,7 +236,7 @@ def find_unknown_names(
 ) -> list[UnknownName]:
     """Check every imported name, attribute and call against what is really installed."""
     script = (
-        f"python {TOOLS}/testwarden_probe.py {shlex.quote(_test_path(target))} {OUT}/names.json"
+        f"python {TOOLS}/testverdict_probe.py {shlex.quote(_test_path(target))} {OUT}/names.json"
     )
     with _container(target, image, code, script, limits) as done:
         found = _read_json(done.out / "names.json")
@@ -257,20 +259,20 @@ def run_repeatedly(
     Gives the tests that failed in each run, or None for a run that hung or crashed. The list is
     shorter than asked for if time ran out.
     """
-    jobs = [{"TESTWARDEN_SEED": str(seed)} for seed in seeds]
+    jobs = [{"TESTVERDICT_SEED": str(seed)} for seed in seeds]
     files = {}
     for number, mutant in enumerate(mutants):
         files[f"mutant-{number}.py"] = mutant.source
         jobs.append(
             {
-                "TESTWARDEN_MODULE": _module(target),
-                "TESTWARDEN_MUTANT": f"{TOOLS}/mutant-{number}.py",
+                "TESTVERDICT_MODULE": _module(target),
+                "TESTVERDICT_MUTANT": f"{TOOLS}/mutant-{number}.py",
             }
         )
     files["jobs.json"] = json.dumps(jobs)
     script = (
         f'export PYTHONPATH="{TOOLS}:$PYTHONPATH"\n'
-        f"python {TOOLS}/testwarden_jobs.py {TOOLS}/jobs.json {shlex.quote(_test_path(target))} "
+        f"python {TOOLS}/testverdict_jobs.py {TOOLS}/jobs.json {shlex.quote(_test_path(target))} "
         f"{OUT}/results.json {seconds}\n"
     )
     limits = Limits(seconds=seconds + 30)
@@ -300,14 +302,14 @@ def _container(
 
     The caller reads what the script left in the output folder, which is then deleted.
     """
-    name = f"testwarden-{uuid.uuid4().hex[:12]}"
-    with tempfile.TemporaryDirectory(prefix="testwarden-") as folder:
+    name = f"testverdict-{uuid.uuid4().hex[:12]}"
+    with tempfile.TemporaryDirectory(prefix="testverdict-") as folder:
         Path(folder).chmod(0o755)
         test_file = Path(folder) / "test_file.py"
         test_file.write_text(code, encoding="utf-8")
         tools = Path(folder) / "tools"
         tools.mkdir()
-        for tool in IN_SANDBOX.glob("testwarden_*.py"):
+        for tool in IN_SANDBOX.glob("testverdict_*.py"):
             shutil.copyfile(tool, tools / tool.name)
         for file_name, text in {"coveragerc": COVERAGE_SETTINGS, **(files or {})}.items():
             (tools / file_name).write_text(text, encoding="utf-8")

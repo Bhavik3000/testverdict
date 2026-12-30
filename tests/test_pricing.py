@@ -1,7 +1,7 @@
 import pytest
 
-from testwarden.errors import TestwardenError
-from testwarden.pricing import Usage, affordable_output_tokens, cost
+from testverdict.errors import TestverdictError
+from testverdict.pricing import Usage, affordable_output_tokens, cost
 
 
 def test_each_kind_of_token_has_its_own_price():
@@ -25,5 +25,5 @@ def test_nothing_is_affordable_when_the_prompt_uses_the_budget():
 
 
 def test_unknown_model_is_refused_because_its_cost_cannot_be_capped():
-    with pytest.raises(TestwardenError, match="No price is known"):
+    with pytest.raises(TestverdictError, match="No price is known"):
         cost("some-model", Usage(1))

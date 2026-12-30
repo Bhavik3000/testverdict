@@ -6,11 +6,11 @@ import sys
 
 import pytest
 
-from testwarden import cli, sandbox
-from testwarden.backends import OutOfBudget, PlanBackend, Request
-from testwarden.errors import TestwardenError
-from testwarden.model import Model
-from testwarden.project import load_target
+from testverdict import cli, sandbox
+from testverdict.backends import OutOfBudget, PlanBackend, Request
+from testverdict.errors import TestverdictError
+from testverdict.model import Model
+from testverdict.project import load_target
 
 REQUEST = Request("claude-sonnet-5-6", "Be brief.", "THE FILES", "THE TASK", {"type": "object"})
 ANSWER = {
@@ -93,13 +93,13 @@ def test_a_paid_key_is_never_passed_on(program, monkeypatch):
 @pytest.mark.parametrize("method", ["none", "api_key", "api_key_helper"])
 def test_a_sign_in_that_is_billed_by_use_is_refused(program, method):
     program(method=method)
-    with pytest.raises(TestwardenError, match="not signed in with a plan"):
+    with pytest.raises(TestverdictError, match="not signed in with a plan"):
         PlanBackend.find()
 
 
 def test_a_missing_program_is_explained(monkeypatch, tmp_path):
     monkeypatch.setenv("PATH", str(tmp_path))
-    with pytest.raises(TestwardenError, match="Install it"):
+    with pytest.raises(TestverdictError, match="Install it"):
         PlanBackend.find()
 
 
@@ -112,7 +112,7 @@ def test_a_used_up_plan_counts_as_out_of_budget(program):
 @pytest.mark.parametrize("answer", ["", "not json", "[]", {"is_error": False}])
 def test_output_it_cannot_read_is_an_error(program, answer):
     program(answer)
-    with pytest.raises(TestwardenError, match="no usable answer"):
+    with pytest.raises(TestverdictError, match="no usable answer"):
         PlanBackend.find().send(REQUEST, 5_000)
 
 

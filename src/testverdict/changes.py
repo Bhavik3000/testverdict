@@ -8,8 +8,8 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 
-from testwarden.errors import TestwardenError
-from testwarden.project import Target, load_target
+from testverdict.errors import TestverdictError
+from testverdict.project import Target, load_target
 
 NOT_SOURCE = {"conftest.py", "setup.py", "noxfile.py"}
 
@@ -44,7 +44,7 @@ def find_changes(base: str, folder: Path, only: Path | None = None) -> Changes:
                 skipped.append(f"{name}: changed only outside its functions")
         except (SyntaxError, UnicodeDecodeError):
             skipped.append(f"{name}: could not be read as Python")
-        except TestwardenError as error:
+        except TestverdictError as error:
             skipped.append(f"{name}: {error}")
     return Changes(targets, skipped)
 
@@ -117,8 +117,8 @@ def _git(folder: Path, *arguments: str) -> str:
     try:
         done = subprocess.run(["git", *arguments], cwd=folder, capture_output=True, check=False)
     except FileNotFoundError as error:
-        raise TestwardenError("--diff needs git, which is not installed.") from error
+        raise TestverdictError("--diff needs git, which is not installed.") from error
     if done.returncode != 0:
         reason = done.stderr.decode(errors="replace").strip() or "no common starting point"
-        raise TestwardenError(f"git {arguments[0]} failed: {reason}")
+        raise TestverdictError(f"git {arguments[0]} failed: {reason}")
     return done.stdout.decode()

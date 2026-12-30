@@ -13,11 +13,11 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from testwarden import report
-from testwarden.agent import Outcome, SetAside
-from testwarden.changes import lines_of
-from testwarden.errors import TestwardenError
-from testwarden.project import Target
+from testverdict import report
+from testverdict.agent import Outcome, SetAside
+from testverdict.changes import lines_of
+from testverdict.errors import TestverdictError
+from testverdict.project import Target
 
 
 @dataclass
@@ -34,7 +34,7 @@ class GitHub:
         names = ("GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT", "GITHUB_WORKSPACE")
         summary, output, root = (os.environ.get(name) for name in names)
         if not (summary and output and root):
-            raise TestwardenError("--github only works inside GitHub Actions.")
+            raise TestverdictError("--github only works inside GitHub Actions.")
         return cls(Path(summary), Path(output), Path(root))
 
     def start(self) -> None:

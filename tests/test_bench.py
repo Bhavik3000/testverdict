@@ -7,7 +7,7 @@ import pytest
 
 from bench.__main__ import SavedDraft, bug_fate, table_row
 from bench.catalogue import entries
-from testwarden.errors import TestwardenError
+from testverdict.errors import TestverdictError
 
 
 def test_every_module_is_pinned_and_has_its_own_tests():
@@ -17,7 +17,7 @@ def test_every_module_is_pinned_and_has_its_own_tests():
 
 
 def test_an_unknown_set_is_explained():
-    with pytest.raises(TestwardenError, match="tuning"):
+    with pytest.raises(TestverdictError, match="tuning"):
         entries("nothing")
 
 

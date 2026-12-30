@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Collection
 
-from testwarden.errors import TestwardenError
+from testverdict.errors import TestverdictError
 
 FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 
@@ -23,16 +23,16 @@ def check_layout(code: str) -> None:
     """Refuse files this module can't edit safely."""
     body = ast.parse(code).body
     if any(isinstance(node, ast.ClassDef) and node.name.startswith("Test") for node in body):
-        raise TestwardenError("The model's file has test classes; only functions are supported.")
+        raise TestverdictError("The model's file has test classes; only functions are supported.")
     names = [
         node.name
         for node in body
         if isinstance(node, FunctionNode) and node.name.startswith("test")
     ]
     if not names:
-        raise TestwardenError("The model's file has no top-level test functions.")
+        raise TestverdictError("The model's file has no top-level test functions.")
     if len(names) != len(set(names)):
-        raise TestwardenError("The model's file defines the same test twice.")
+        raise TestverdictError("The model's file defines the same test twice.")
 
 
 def source_of(code: str, name: str) -> str:

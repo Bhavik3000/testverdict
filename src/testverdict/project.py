@@ -8,10 +8,10 @@ from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path, PurePath, PurePosixPath
 
-from testwarden.errors import TestwardenError
+from testverdict.errors import TestverdictError
 
 ROOT_MARKERS = ("pyproject.toml", "setup.py", "setup.cfg", ".git")
-SKIPPED_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".tox", ".testwarden"}
+SKIPPED_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", ".tox", ".testverdict"}
 SECRET_SUFFIXES = {".pem", ".key", ".p12", ".pfx"}
 TEST_EXTRAS = ("test", "tests", "testing")
 MAX_CONTEXT_FILE_CHARS = 20_000
@@ -54,13 +54,13 @@ class Target:
 def load_target(module: Path) -> Target:
     path = module.resolve()
     if path.suffix != ".py" or not path.is_file():
-        raise TestwardenError(f"{module} is not a Python file.")
+        raise TestverdictError(f"{module} is not a Python file.")
 
     root = next(
         (p for p in path.parents if any((p / marker).exists() for marker in ROOT_MARKERS)), None
     )
     if root is None:
-        raise TestwardenError(
+        raise TestverdictError(
             f"Could not find the project for {module}. "
             "Expected a pyproject.toml, setup.py or .git folder above it."
         )
@@ -72,7 +72,7 @@ def load_target(module: Path) -> Target:
     if parts[-1] == "__init__":
         parts = parts[:-1]
     if not parts or not all(part.isidentifier() for part in parts):
-        raise TestwardenError(f"{module} cannot be imported by name, so it cannot be tested.")
+        raise TestverdictError(f"{module} cannot be imported by name, so it cannot be tested.")
 
     return Target(
         root=root,

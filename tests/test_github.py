@@ -4,11 +4,11 @@ from dataclasses import replace
 
 import pytest
 
-from testwarden import cli
-from testwarden.agent import Outcome, SetAside
-from testwarden.errors import TestwardenError
-from testwarden.github import GitHub, markdown
-from testwarden.project import load_target
+from testverdict import cli
+from testverdict.agent import Outcome, SetAside
+from testverdict.errors import TestverdictError
+from testverdict.github import GitHub, markdown
+from testverdict.project import load_target
 
 SOURCE = 'def add(a, b):\n    """Adds."""\n    return a + b\n\n\ndef sub(a, b):\n    return a + b\n'
 BUG = SetAside(
@@ -68,13 +68,13 @@ def test_dropped_and_undecided_tests_are_listed(target):
 
 def test_it_needs_github(monkeypatch):
     monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
-    with pytest.raises(TestwardenError, match="inside GitHub Actions"):
+    with pytest.raises(TestverdictError, match="inside GitHub Actions"):
         GitHub.find()
 
 
 def test_an_error_is_shown_too(github, monkeypatch, capsys):
     def fail(*_):
-        raise TestwardenError("It broke.")
+        raise TestverdictError("It broke.")
 
     monkeypatch.setattr(cli, "_targets", fail)
     assert cli.main(["write", "--diff", "main", "--github"]) == 2

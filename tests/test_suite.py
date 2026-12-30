@@ -1,7 +1,7 @@
 import pytest
 
-from testwarden import suite
-from testwarden.errors import TestwardenError
+from testverdict import suite
+from testverdict.errors import TestverdictError
 
 CODE = '''\
 """Tests for cart."""
@@ -78,5 +78,5 @@ def test_finds_users_through_fixtures_and_helpers():
     ],
 )
 def test_refuses_layouts_it_cannot_edit(code):
-    with pytest.raises(TestwardenError):
+    with pytest.raises(TestverdictError):
         suite.check_layout(code)

@@ -13,16 +13,16 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from testwarden import suite
-from testwarden.backends import OutOfBudget
-from testwarden.changes import lines_of
-from testwarden.checks import assertion_texts, find_problems
-from testwarden.errors import Stalled, TestwardenError
-from testwarden.evidence import Evidence
-from testwarden.model import BadAnswer, Fix, Model, TestCase, Trouble
-from testwarden.mutants import all_mutants, choose
-from testwarden.project import Target
-from testwarden.sandbox import (
+from testverdict import suite
+from testverdict.backends import OutOfBudget
+from testverdict.changes import lines_of
+from testverdict.checks import assertion_texts, find_problems
+from testverdict.errors import Stalled, TestverdictError
+from testverdict.evidence import Evidence
+from testverdict.model import BadAnswer, Fix, Model, TestCase, Trouble
+from testverdict.mutants import all_mutants, choose
+from testverdict.project import Target
+from testverdict.sandbox import (
     Limits,
     RunResult,
     TestOutcome,
@@ -136,12 +136,12 @@ class _Loop:
                     self._remove_endless()
                     continue
                 if not result.outcomes:
-                    raise TestwardenError(
+                    raise TestverdictError(
                         f"pytest could not run the tests:\n{result.output[-1500:]}"
                     )
                 failures = {o.test: o for o in result.outcomes if o.status in ("failed", "error")}
                 if not failures.keys() <= suite.tests_in(self.code).keys():
-                    raise TestwardenError(
+                    raise TestverdictError(
                         f"The tests could not be loaded:\n{result.output[-1500:]}"
                     )
                 if failures:

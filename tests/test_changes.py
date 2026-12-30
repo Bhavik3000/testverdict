@@ -4,8 +4,8 @@ import subprocess
 
 import pytest
 
-from testwarden.changes import find_changes, lines_of
-from testwarden.errors import TestwardenError
+from testverdict.changes import find_changes, lines_of
+from testverdict.errors import TestverdictError
 
 SHOP = """\
 RATE = 5
@@ -100,7 +100,7 @@ def test_test_files_are_left_alone(repo):
 
 
 def test_an_unknown_branch_is_explained(repo):
-    with pytest.raises(TestwardenError, match="nowhere"):
+    with pytest.raises(TestverdictError, match="nowhere"):
         find_changes("nowhere", repo)
 
 

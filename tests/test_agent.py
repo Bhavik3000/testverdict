@@ -10,12 +10,12 @@ from dataclasses import replace
 import pytest
 from test_model import FakeApi
 
-from testwarden import sandbox
-from testwarden.agent import Settings, write_tests
-from testwarden.backends import ApiBackend
-from testwarden.errors import Stalled
-from testwarden.model import Model
-from testwarden.project import gather_context, load_target
+from testverdict import sandbox
+from testverdict.agent import Settings, write_tests
+from testverdict.backends import ApiBackend
+from testverdict.errors import Stalled
+from testverdict.model import Model
+from testverdict.project import gather_context, load_target
 
 pytestmark = pytest.mark.docker
 
@@ -192,7 +192,7 @@ def test_an_unstable_test_is_dropped(write):
     flaky = (
         "import os\n\n\ndef test_label():\n"
         "    assert label(1) == '1 item'\n"
-        "    assert not os.environ.get('TESTWARDEN_SEED') == '3'\n"
+        "    assert not os.environ.get('TESTVERDICT_SEED') == '3'\n"
     )
     outcome, _ = write([flaky], [("test_label",)])
     assert fates(outcome) == {"test_label": "dropped"}
@@ -216,7 +216,7 @@ def test_a_pause_of_the_computer_is_not_blamed_on_the_tests(write, monkeypatch):
         result = sandbox.run_tests(target, image, code, limits)
         return replace(result, timed_out=True) if len(calls) == 1 else result
 
-    monkeypatch.setattr("testwarden.agent.run_tests", pause_once)
+    monkeypatch.setattr("testverdict.agent.run_tests", pause_once)
     outcome, _ = write([], [])
     assert list(outcome.kept) == ["test_good"]
 
@@ -225,7 +225,7 @@ def test_a_computer_that_stopped_responding_ends_the_run(write, monkeypatch):
     def never_ends(target, image, code, limits):
         return replace(sandbox.run_tests(target, image, code, limits), timed_out=True)
 
-    monkeypatch.setattr("testwarden.agent.run_tests", never_ends)
+    monkeypatch.setattr("testverdict.agent.run_tests", never_ends)
     with pytest.raises(Stalled, match="Even an empty test"):
         write([], [])
 

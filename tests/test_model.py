@@ -6,10 +6,10 @@ import anthropic
 import httpx2
 import pytest
 
-from testwarden.backends import ApiBackend, OutOfBudget
-from testwarden.errors import TestwardenError
-from testwarden.model import BadAnswer, Model, Trouble
-from testwarden.project import gather_context, load_target
+from testverdict.backends import ApiBackend, OutOfBudget
+from testverdict.errors import TestverdictError
+from testverdict.model import BadAnswer, Model, Trouble
+from testverdict.project import gather_context, load_target
 
 DRAFT = {
     "code": "def test_add():\n    assert 1 + 1 == 2\n",
@@ -125,7 +125,7 @@ def test_answers_of_the_wrong_form_are_rejected(make_model):
 def test_unknown_model_is_refused_before_any_request(make_model):
     model = make_model(FakeApi())
     model.name = "some-model"
-    with pytest.raises(TestwardenError, match="No price is known"):
+    with pytest.raises(TestverdictError, match="No price is known"):
         model.draft()
 
 

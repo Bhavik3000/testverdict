@@ -13,10 +13,10 @@ from collections.abc import Iterator
 from cosmic_ray.mutating import mutate_code
 from cosmic_ray.plugins import get_operator, operator_names
 
-from testwarden import sandbox
-from testwarden.errors import TestwardenError
-from testwarden.mutants import Mutant
-from testwarden.project import Target
+from testverdict import sandbox
+from testverdict.errors import TestverdictError
+from testverdict.mutants import Mutant
+from testverdict.project import Target
 
 MOST = 100  # faults for each module, picked at random but always the same ones
 BATCH = 25
@@ -49,9 +49,9 @@ def caught(target: Target, image: str, code: str, tried: list[Mutant]) -> list[b
             target, image, code, seeds=[1], mutants=batch, seconds=600
         ) or [None]
         if first is None or first:
-            raise TestwardenError(f"The suite fails without any fault: {sorted(first or [])}")
+            raise TestverdictError(f"The suite fails without any fault: {sorted(first or [])}")
         if not runs:
-            raise TestwardenError("The suite is too slow to score.")
+            raise TestverdictError("The suite is too slow to score.")
         results += [run is None or bool(run) for run in runs]
     return results
 

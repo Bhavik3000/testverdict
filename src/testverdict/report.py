@@ -8,11 +8,11 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from testwarden.agent import Outcome, SetAside
-from testwarden.changes import lines_of
-from testwarden.model import Model
-from testwarden.project import Target
-from testwarden.sandbox import RunResult
+from testverdict.agent import Outcome, SetAside
+from testverdict.changes import lines_of
+from testverdict.model import Model
+from testverdict.project import Target
+from testverdict.sandbox import RunResult
 
 
 def summary(target: Target, baseline: RunResult, outcome: Outcome, cost: str) -> str:
@@ -76,8 +76,8 @@ def run_summary(baseline: RunResult, result: RunResult) -> str:
 
 
 def save_trace(root: Path, model: Model, outcome: Outcome | None) -> Path:
-    """Save everything about a run under .testwarden/, which git ignores."""
-    home = root / ".testwarden"
+    """Save everything about a run under .testverdict/, which git ignores."""
+    home = root / ".testverdict"
     folder = home / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     folder.mkdir(parents=True)
     (home / ".gitignore").write_text("*\n", encoding="utf-8")
